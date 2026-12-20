@@ -81,6 +81,7 @@ export interface PlayerState extends PlayerConfig {
 
 export interface GameSettings {
   soundEnabled: boolean;
+  commentaryEnabled: boolean; // 熱狂的スポーツ実況音声（デフォルトオン）
   exactGoal: boolean; // true: ピッタリでゴール / false: ゴールについたらクリア（こども向け標準）
   courseId: CourseOption['id'];
 }

@@ -41,17 +41,17 @@ export const EventModal: React.FC<EventModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="w-full max-w-md rounded-3xl board-card overflow-hidden animate-modal-pop"
+        className="w-full max-w-md lg:max-w-lg max-h-[92dvh] flex flex-col rounded-3xl board-card overflow-hidden animate-modal-pop"
         style={{ borderColor: vis.border }}
       >
         {/* Colored Player Header */}
         <div
-          className="px-5 py-4 flex items-center gap-3 border-b-2"
+          className="px-4 sm:px-5 py-3 sm:py-4 [@media(max-height:500px)]:py-2.5 flex items-center gap-3 border-b-2 shrink-0"
           style={{ backgroundColor: color.softBg, borderColor: vis.border }}
         >
           <div
@@ -84,7 +84,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6 space-y-5 bg-[#FFFDF7]">
+        <div className="p-4 sm:p-6 [@media(max-height:500px)]:p-3.5 space-y-4 sm:space-y-5 [@media(max-height:500px)]:space-y-3 bg-[#FFFDF7] overflow-y-auto nice-scroll flex-1">
           {/* QUIZ EVENT */}
           {event.square.type === 'quiz' ? (
             !event.quiz ? (
@@ -156,16 +156,39 @@ export const EventModal: React.FC<EventModalProps> = ({
                 ) : (
                   <div className="text-center space-y-4">
                     <div
-                      className={`rounded-2xl p-4 border-2 ${
+                      className={`relative overflow-hidden rounded-2xl p-4 border-2 animate-modal-pop ${
                         event.quizResult === 'correct'
-                          ? 'bg-[#DCFCE7] border-[#22C55E] text-[#14532D]'
+                          ? event.quiz.difficulty === 'hard'
+                            ? 'bg-gradient-to-br from-[#FEF3C7] via-[#FDE68A] to-[#DCFCE7] border-[#D97706] text-[#78350F] shadow-[0_6px_20px_rgba(217,119,6,0.28)]'
+                            : 'bg-[#DCFCE7] border-[#22C55E] text-[#14532D]'
                           : 'bg-[#FFEDD5] border-[#FB923C] text-[#7C2D12]'
                       }`}
                     >
-                      <p className="text-2xl font-extrabold">
-                        {event.quizResult === 'correct' ? '🎉 だいせいかい！' : '😊 おしい！'}
+                      {event.quizResult === 'correct' && (
+                        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                          <span className="absolute left-3 bottom-2 text-lg animate-float-sparkle">✨</span>
+                          <span
+                            className="absolute right-4 bottom-2 text-lg animate-float-sparkle"
+                            style={{ animationDelay: '0.18s' }}
+                          >
+                            ⭐
+                          </span>
+                          <span
+                            className="absolute left-1/4 top-3 text-base animate-float-sparkle"
+                            style={{ animationDelay: '0.32s' }}
+                          >
+                            🎊
+                          </span>
+                        </div>
+                      )}
+                      <p className="relative text-2xl font-extrabold">
+                        {event.quizResult === 'correct'
+                          ? event.quiz.difficulty === 'hard'
+                            ? '👑 ちょうだいせいかい！'
+                            : '🎉 だいせいかい！'
+                          : '😊 おしい！'}
                       </p>
-                      <p className="mt-1 text-sm font-bold">
+                      <p className="relative mt-1 text-sm font-bold">
                         {event.quizResult === 'correct'
                           ? `すごい！${event.quiz.reward}マス すすむよ！`
                           : `こたえは「${event.quiz.choices[event.quiz.answerIndex]}」だったよ。つぎ がんばろう！`}
@@ -242,8 +265,25 @@ export const EventModal: React.FC<EventModalProps> = ({
           ) : (
             /* STANDARD FORWARD / BACK / BONUS ROLL / REST */
             <div className="text-center space-y-5">
-              <div className="text-5xl leading-none" aria-hidden="true">
-                {event.square.emoji}
+              <div className="relative inline-flex items-center justify-center">
+                {(event.square.type === 'forward' || event.square.type === 'bonus_roll') && (
+                  <span
+                    className="pointer-events-none absolute -top-2 -right-5 text-xl animate-fx-twinkle"
+                    aria-hidden="true"
+                  >
+                    ✨
+                  </span>
+                )}
+                <div
+                  className={`text-5xl leading-none ${
+                    event.square.type === 'forward' || event.square.type === 'bonus_roll'
+                      ? 'animate-fx-emoji-pop'
+                      : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  {event.square.emoji}
+                </div>
               </div>
               <p className="text-base sm:text-lg font-extrabold text-[#2A2B25] leading-relaxed">
                 {event.square.description}

@@ -18,13 +18,14 @@ import type {
  */
 
 export const GAME_CONFIG = {
-  appTitle: 'みんなですごろく',
+  appTitle: '実況すごろく！',
   minPlayers: 1,
   maxPlayers: 10,
   defaultPlayerCount: 4,
   storageKeyPrefix: 'minna_sugoroku_v1_',
   defaultSettings: {
     soundEnabled: true,
+    commentaryEnabled: true,
     exactGoal: true,
     courseId: 'standard',
   } as GameSettings,

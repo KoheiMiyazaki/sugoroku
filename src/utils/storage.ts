@@ -46,6 +46,7 @@ export function loadSettings(): GameSettings {
   return {
     ...GAME_CONFIG.defaultSettings,
     ...stored,
+    commentaryEnabled: stored.commentaryEnabled ?? true,
     exactGoal: true,
   };
 }

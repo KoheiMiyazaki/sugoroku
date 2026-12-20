@@ -8,6 +8,7 @@ import {
 import type { BoardSquare, PlayerState } from '../types/game';
 import {
   generateWindingLayout,
+  type CourseOrientation,
   type SceneryProp,
 } from '../utils/courseLayout';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -20,6 +21,7 @@ interface GameBoardProps {
   isIntroOverview: boolean;
   onSkipIntroOverview: () => void;
   focusTrigger: number;
+  shakeId?: number;
   onOpenSettings: () => void;
   onClearHighlight?: () => void;
   onSelectSquare?: (square: BoardSquare) => void;
@@ -91,6 +93,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   isIntroOverview,
   onSkipIntroOverview,
   focusTrigger,
+  shakeId = 0,
   onOpenSettings,
   onClearHighlight,
   onSelectSquare,
@@ -120,7 +123,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     moved: boolean;
   } | null>(null);
 
-  const layout = useMemo(() => generateWindingLayout(board.length), [board.length]);
+  const orientation: CourseOrientation =
+    viewportSize.h > viewportSize.w ? 'portrait' : 'landscape';
+  const isCompactHeight = viewportSize.h < 520;
+  const layout = useMemo(
+    () => generateWindingLayout(board.length, orientation),
+    [board.length, orientation]
+  );
 
   // Observe container size
   useEffect(() => {
@@ -138,14 +147,30 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     return () => ro.disconnect();
   }, []);
 
+  const overviewPadding = useMemo(() => {
+    const padX = isCompactHeight ? 24 : viewportSize.w < 640 ? 16 : 32;
+    const padTop = isCompactHeight ? 58 : 74;
+    const padBottom = isCompactHeight
+      ? 80
+      : viewportSize.w < 640
+      ? 148
+      : 100;
+    return { padX, padTop, padBottom };
+  }, [isCompactHeight, viewportSize.w]);
+
   const fitScale = useMemo(() => {
-    const padX = 28;
-    const padTop = 78; // Top-3 medal bar clearance
-    const padBottom = 112; // bottom dice dock clearance
-    const sx = (viewportSize.w - padX * 2) / layout.width;
-    const sy = (viewportSize.h - padTop - padBottom) / layout.height;
+    const sx = (viewportSize.w - overviewPadding.padX * 2) / layout.width;
+    const sy =
+      (viewportSize.h - overviewPadding.padTop - overviewPadding.padBottom) /
+      layout.height;
     return Math.max(0.2, Math.min(sx, sy));
-  }, [viewportSize.w, viewportSize.h, layout.width, layout.height]);
+  }, [
+    viewportSize.w,
+    viewportSize.h,
+    overviewPadding,
+    layout.width,
+    layout.height,
+  ]);
 
   const minScale = useMemo(() => fitScale * 0.85, [fitScale]);
   const maxScale = 2.25;
@@ -185,30 +210,44 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const goToOverview = useCallback(
     (smooth = true) => {
       const tx = (viewportSize.w - layout.width * fitScale) / 2;
-      const usableH = viewportSize.h - 78 - 104;
-      const ty = 78 + (usableH - layout.height * fitScale) / 2;
+      const usableH =
+        viewportSize.h - overviewPadding.padTop - overviewPadding.padBottom;
+      const ty =
+        overviewPadding.padTop + (usableH - layout.height * fitScale) / 2;
       setAnimateCamera(smooth);
       setCamera({ tx, ty, scale: fitScale });
     },
-    [fitScale, layout.height, layout.width, viewportSize.h, viewportSize.w]
+    [fitScale, layout.height, layout.width, overviewPadding, viewportSize.h, viewportSize.w]
   );
 
   const focusOnNodeIndex = useCallback(
     (nodeIdx: number, smooth = true) => {
       const pt = layout.nodes[Math.min(Math.max(0, nodeIdx), layout.nodes.length - 1)];
       if (!pt) return;
-      const desiredZoom =
-        viewportSize.w < 640
-          ? Math.min(maxScale, Math.max(fitScale * 2.25, 0.96))
-          : Math.min(maxScale, Math.max(fitScale * 1.5, 0.95));
+      const minDim = Math.min(viewportSize.w, viewportSize.h);
+      const desiredZoom = isCompactHeight
+        ? Math.min(maxScale, Math.max(fitScale * 1.9, 0.72))
+        : minDim < 640
+        ? Math.min(maxScale, Math.max(fitScale * 2.1, 0.88))
+        : Math.min(maxScale, Math.max(fitScale * 1.55, 0.92));
       // Offset upward slightly so the bottom floating dice dock never covers the player
-      const safeCenterY = viewportSize.h * 0.48;
+      const safeCenterY = isCompactHeight
+        ? viewportSize.h * 0.45
+        : viewportSize.h * 0.47;
       const tx = viewportSize.w / 2 - pt.x * desiredZoom;
       const ty = safeCenterY - pt.y * desiredZoom;
       setAnimateCamera(smooth);
       setCamera(clampCamera(tx, ty, desiredZoom));
     },
-    [clampCamera, fitScale, layout.nodes, maxScale, viewportSize.h, viewportSize.w]
+    [
+      clampCamera,
+      fitScale,
+      isCompactHeight,
+      layout.nodes,
+      maxScale,
+      viewportSize.h,
+      viewportSize.w,
+    ]
   );
 
   // Target player for camera focus
@@ -219,12 +258,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     return players.find((p) => p.id === currentPlayerId) ?? players[0] ?? null;
   }, [highlightedPlayerId, players, currentPlayerId]);
 
-  // Camera reaction: Intro overview vs auto-focus on active/highlighted player
+  // Camera reaction: Intro overview vs auto-focus on active/highlighted player / orientation resize
   useEffect(() => {
     if (viewportSize.w <= 0 || viewportSize.h <= 0) return;
-    if (isIntroOverview) {
+    if (isIntroOverview || viewMode === 'overview') {
       goToOverview(true);
-      setViewMode('overview');
+      if (isIntroOverview && viewMode !== 'overview') {
+        setViewMode('overview');
+      }
       return;
     }
     if (highlightedPlayerId && highlightedPlayerId !== currentPlayerId) {
@@ -240,6 +281,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     }
   }, [
     isIntroOverview,
+    orientation,
     focusPlayer?.position,
     focusPlayer?.id,
     highlightedPlayerId,
@@ -410,7 +452,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     return map;
   }, [players]);
 
-  const currentPlayerPos = players.find((p) => p.id === currentPlayerId)?.position;
+  const currentPlayerObj = players.find((p) => p.id === currentPlayerId) ?? null;
+  const currentPlayerPos = currentPlayerObj?.position;
+  const currentPlayerColor = currentPlayerObj ? getColorById(currentPlayerObj.colorId).hex : '#F59E0B';
+  const goalIndex = Math.max(0, board.length - 1);
+  const nearGoalTension = players.some(
+    (p) => p.finishedRank === null && p.position >= goalIndex - 4 && p.position < goalIndex
+  );
 
   return (
     <div
@@ -426,6 +474,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           'radial-gradient(circle at 50% 45%, #FFFDF5 0%, #F7F0DD 68%, #EDE2C6 100%)',
       }}
     >
+      {/* Shake wrapper for dramatic bounce/back/swap/high-roll moments */}
+      <div
+        key={shakeId}
+        className={`relative w-full h-full ${shakeId > 0 ? 'animate-board-shake' : ''}`}
+      >
       {/* Transformed Map World */}
       <div
         className="absolute top-0 left-0 origin-top-left"
@@ -526,6 +579,28 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               }}
               className="absolute flex items-center justify-center"
             >
+              {/* Pulsing Goal Beacon (intensifies when any player is within 4 squares!) */}
+              {isGoal && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute left-1/2 top-1/2 rounded-full border-4 ${
+                    nearGoalTension
+                      ? 'w-[172px] h-[142px] border-rose-500 animate-goal-beacon-hot'
+                      : 'w-[156px] h-[126px] border-amber-400 animate-goal-beacon'
+                  }`}
+                />
+              )}
+
+              {/* Landing color ripple when active player steps onto a square */}
+              {isCurrentSquare && currentPlayerPos !== undefined && (
+                <span
+                  key={`ripple-${currentPlayerId}-${currentPlayerPos}`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-1/2 top-1/2 w-[108px] h-[108px] rounded-full border-[5px] animate-land-ripple"
+                  style={{ borderColor: currentPlayerColor }}
+                />
+              )}
+
               <button
                 type="button"
                 onClick={(e) => {
@@ -675,11 +750,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           );
         })}
       </div>
+      </div>
 
       {/* Top-Right Standalone Settings Button */}
       <div
-        className="absolute right-3 sm:right-4 z-30"
-        style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className="absolute z-30"
+        style={{
+          top: 'max(0.65rem, env(safe-area-inset-top))',
+          right: 'max(0.75rem, env(safe-area-inset-right))',
+        }}
       >
         <button
           type="button"
@@ -687,7 +766,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           onClick={onOpenSettings}
           aria-label="せってい"
           title="せってい"
-          className="w-11 h-11 rounded-full bg-white/95 hover:bg-white border-2 border-[#7B5E44] shadow-[0_3px_10px_rgba(60,42,24,0.18)] flex items-center justify-center text-[#3E2F21] active:scale-95 transition-transform"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 hover:bg-white border-2 border-[#7B5E44] shadow-[0_3px_10px_rgba(60,42,24,0.18)] flex items-center justify-center text-[#3E2F21] active:scale-95 transition-transform"
         >
           <Settings className="w-5 h-5" />
         </button>
@@ -695,14 +774,20 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
       {/* Unified Smart Camera Toggle Button: "コース全体を見る" <-> "マスに戻る" */}
       <div
-        className="absolute right-3 sm:right-4 z-30"
-        style={{ bottom: 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 96px)' }}
+        className="absolute z-30"
+        style={{
+          right: 'max(0.75rem, env(safe-area-inset-right))',
+          bottom:
+            viewportSize.w < 640
+              ? 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 86px)'
+              : 'max(0.75rem, env(safe-area-inset-bottom))',
+        }}
       >
         <button
           type="button"
           data-map-control="true"
           onClick={handleToggleViewMode}
-          className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all active:scale-95 ${
             isIntroOverview || viewMode === 'overview' || viewMode === 'free'
               ? 'toy-btn-primary'
               : 'bg-white/95 hover:bg-white border-2 border-[#7B5E44] text-[#3E2F21] shadow-[0_3px_10px_rgba(60,42,24,0.18)]'

@@ -48,7 +48,15 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
   });
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col items-center justify-center p-4 sm:p-8 overflow-hidden">
+    <div
+      className="relative min-h-[100dvh] flex flex-col items-center justify-center overflow-x-hidden overflow-y-auto"
+      style={{
+        paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+        paddingRight: 'max(1rem, env(safe-area-inset-right))',
+      }}
+    >
       {/* Confetti overlay */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
         {confettiPieces.map((c, idx) => (
@@ -64,12 +72,12 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
         ))}
       </div>
 
-      <div className="relative z-10 w-full max-w-3xl space-y-6">
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-amber-100 border-2 border-amber-400 shadow-sm">
-            <Trophy className="w-8 h-8 text-amber-600" />
+      <div className="relative z-10 w-full max-w-4xl space-y-5 sm:space-y-6 [@media(max-height:500px)]:space-y-3.5">
+        <div className="text-center space-y-1.5 sm:space-y-2">
+          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-amber-100 border-2 border-amber-400 shadow-sm">
+            <Trophy className="w-7 h-7 sm:w-8 sm:h-8 text-amber-600" />
           </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-[#2A2B25] text-balance">
+          <h1 className="text-3xl sm:text-5xl [@media(max-height:500px)]:text-2xl font-extrabold text-[#2A2B25] text-balance">
             けっかはっぴょう！
           </h1>
           <p className="text-sm sm:text-base font-bold text-[#5C6154]">
@@ -79,12 +87,12 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 
         {/* Podium Cards (Top 3) */}
         <div
-          className={`grid gap-4 ${
+          className={`grid gap-3 sm:gap-4 ${
             topThree.length === 1
               ? 'grid-cols-1 max-w-xs mx-auto'
               : topThree.length === 2
               ? 'grid-cols-2 max-w-lg mx-auto'
-              : 'grid-cols-1 sm:grid-cols-3'
+              : 'grid-cols-1 min-[560px]:grid-cols-3'
           }`}
         >
           {topThree.map((p, idx) => {
@@ -139,7 +147,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 
         {/* Remaining Players (4th - 10th) */}
         {rest.length > 0 && (
-          <div className="rounded-3xl board-card p-4 sm:p-5 space-y-2.5">
+          <div className="rounded-3xl board-card p-3.5 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {rest.map((p, idx) => {
               const rank = p.finishedRank ?? idx + 4;
               const c = getColorById(p.colorId);

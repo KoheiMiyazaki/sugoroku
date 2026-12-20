@@ -25,9 +25,89 @@ export interface WindingCourseLayout {
   scenery: SceneryProp[];
 }
 
+export type CourseOrientation = 'landscape' | 'portrait';
+
 // 添付の絵本風すごろく形状をイメージした正規化ウェイポイント（0〜1）
-// 右上「スタート」→ 右辺をクネクネ下へ → 下辺を波打ちながら左へ → 左辺を登って → 上〜中央へうねりながら → 中央右寄りの「ゴール」へ
-function getBaseWaypoints(totalSquares: number): CoursePoint[] {
+// 横向き: 右上「スタート」→ 右辺をクネクネ下へ → 下辺を波打ちながら左へ → 左辺を登って → 上〜中央へうねりながら → 中央右寄りの「ゴール」へ
+// 縦向き: 縦長画面を無駄なく使う、重なりのない有機的なS字うねりルート
+function getBaseWaypoints(
+  totalSquares: number,
+  orientation: CourseOrientation
+): CoursePoint[] {
+  if (orientation === 'portrait') {
+    if (totalSquares <= 26) {
+      return [
+        { x: 0.82, y: 0.09 },
+        { x: 0.54, y: 0.14 },
+        { x: 0.24, y: 0.10 },
+        { x: 0.12, y: 0.22 },
+        { x: 0.24, y: 0.33 },
+        { x: 0.53, y: 0.28 },
+        { x: 0.82, y: 0.34 },
+        { x: 0.88, y: 0.47 },
+        { x: 0.76, y: 0.57 },
+        { x: 0.47, y: 0.52 },
+        { x: 0.19, y: 0.58 },
+        { x: 0.12, y: 0.71 },
+        { x: 0.24, y: 0.82 },
+        { x: 0.54, y: 0.77 },
+        { x: 0.81, y: 0.84 },
+        { x: 0.66, y: 0.92 },
+      ];
+    }
+
+    if (totalSquares <= 40) {
+      return [
+        { x: 0.82, y: 0.07 },
+        { x: 0.54, y: 0.11 },
+        { x: 0.22, y: 0.07 },
+        { x: 0.11, y: 0.17 },
+        { x: 0.23, y: 0.26 },
+        { x: 0.54, y: 0.22 },
+        { x: 0.82, y: 0.27 },
+        { x: 0.89, y: 0.36 },
+        { x: 0.77, y: 0.45 },
+        { x: 0.47, y: 0.41 },
+        { x: 0.18, y: 0.46 },
+        { x: 0.11, y: 0.56 },
+        { x: 0.23, y: 0.65 },
+        { x: 0.53, y: 0.61 },
+        { x: 0.81, y: 0.66 },
+        { x: 0.88, y: 0.76 },
+        { x: 0.74, y: 0.85 },
+        { x: 0.44, y: 0.81 },
+        { x: 0.2, y: 0.88 },
+        { x: 0.42, y: 0.93 },
+      ];
+    }
+
+    return [
+      { x: 0.83, y: 0.06 },
+      { x: 0.53, y: 0.1 },
+      { x: 0.21, y: 0.06 },
+      { x: 0.11, y: 0.14 },
+      { x: 0.22, y: 0.22 },
+      { x: 0.53, y: 0.19 },
+      { x: 0.81, y: 0.23 },
+      { x: 0.89, y: 0.31 },
+      { x: 0.77, y: 0.39 },
+      { x: 0.47, y: 0.36 },
+      { x: 0.19, y: 0.4 },
+      { x: 0.11, y: 0.48 },
+      { x: 0.23, y: 0.56 },
+      { x: 0.53, y: 0.52 },
+      { x: 0.81, y: 0.57 },
+      { x: 0.89, y: 0.65 },
+      { x: 0.76, y: 0.73 },
+      { x: 0.47, y: 0.69 },
+      { x: 0.19, y: 0.74 },
+      { x: 0.11, y: 0.82 },
+      { x: 0.24, y: 0.9 },
+      { x: 0.53, y: 0.86 },
+      { x: 0.81, y: 0.91 },
+    ];
+  }
+
   if (totalSquares <= 26) {
     return [
       { x: 0.86, y: 0.17 },
@@ -206,13 +286,37 @@ function mulberry32(seed: number) {
   };
 }
 
-export function generateWindingLayout(totalSquares: number): WindingCourseLayout {
-  const width = totalSquares <= 26 ? 1320 : totalSquares <= 40 ? 1520 : 1760;
-  const height = totalSquares <= 26 ? 940 : totalSquares <= 40 ? 1080 : 1240;
+export function generateWindingLayout(
+  totalSquares: number,
+  orientation: CourseOrientation = 'landscape'
+): WindingCourseLayout {
+  const isPortrait = orientation === 'portrait';
+  const width = isPortrait
+    ? totalSquares <= 26
+      ? 920
+      : totalSquares <= 40
+      ? 1000
+      : 1060
+    : totalSquares <= 26
+    ? 1320
+    : totalSquares <= 40
+    ? 1520
+    : 1760;
+  const height = isPortrait
+    ? totalSquares <= 26
+      ? 1340
+      : totalSquares <= 40
+      ? 1580
+      : 1840
+    : totalSquares <= 26
+    ? 940
+    : totalSquares <= 40
+    ? 1080
+    : 1240;
 
-  const padX = 68;
-  const padY = 64;
-  const rawWaypoints = getBaseWaypoints(totalSquares).map((p) => ({
+  const padX = isPortrait ? 60 : 68;
+  const padY = isPortrait ? 68 : 64;
+  const rawWaypoints = getBaseWaypoints(totalSquares, orientation).map((p) => ({
     x: padX + p.x * (width - padX * 2),
     y: padY + p.y * (height - padY * 2),
   }));
@@ -222,7 +326,7 @@ export function generateWindingLayout(totalSquares: number): WindingCourseLayout
   const roadPathD = buildSvgPath(dense);
 
   // 道やマスから離れた空きスペースに小さな木・お花・草むらの飾りを配置
-  const rand = mulberry32(totalSquares * 977 + 13);
+  const rand = mulberry32(totalSquares * 977 + (isPortrait ? 409 : 13));
   const scenery: SceneryProp[] = [];
   const kinds: SceneryProp['kind'][] = ['tree', 'pine', 'flower', 'bush', 'pebble'];
 
@@ -235,22 +339,20 @@ export function generateWindingLayout(totalSquares: number): WindingCourseLayout
     return best;
   };
 
-  for (let attempt = 0; attempt < 220 && scenery.length < 28; attempt++) {
-    const x = 60 + rand() * (width - 120);
-    const y = 60 + rand() * (height - 120);
-    if (minDistFromDense(x, y) < 88) continue;
-    const tooCloseToOther = scenery.some((s) => Math.hypot(x - s.x, y - s.y) < 76);
+  const maxProps = isPortrait ? 24 : 28;
+  for (let attempt = 0; attempt < 240 && scenery.length < maxProps; attempt++) {
+    const x = 56 + rand() * (width - 112);
+    const y = 56 + rand() * (height - 112);
+    if (minDistFromDense(x, y) < 84) continue;
+    const tooCloseToOther = scenery.some((s) => Math.hypot(x - s.x, y - s.y) < 72);
     if (tooCloseToOther) continue;
-
-    // 左上のタイトル帯を邪魔しない
-    if (x < 420 && y < 120 && totalSquares <= 26) continue;
 
     scenery.push({
       id: `sc-${scenery.length}`,
       x,
       y,
       kind: kinds[Math.floor(rand() * kinds.length)],
-      scale: 0.78 + rand() * 0.42,
+      scale: 0.76 + rand() * 0.4,
     });
   }
 

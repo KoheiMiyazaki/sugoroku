@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Mic,
+  MicOff,
   Minus,
   Play,
   Plus,
@@ -85,7 +87,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   return (
     <div className="min-h-[100dvh] flex flex-col">
       {/* Top Bar: single row, 3 clean zones */}
-      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-4">
+      <header
+        className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-2 flex items-center justify-between gap-4"
+        style={{
+          paddingTop: 'max(1rem, env(safe-area-inset-top))',
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
         <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#2A2B25] whitespace-nowrap shrink-0">
           {GAME_CONFIG.appTitle}
         </div>
@@ -103,8 +112,34 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           )}
           <button
             type="button"
+            onClick={() =>
+              onUpdateSettings({ commentaryEnabled: !settings.commentaryEnabled })
+            }
+            aria-label={
+              settings.commentaryEnabled
+                ? 'じっきょうをオフにする'
+                : 'じっきょうをオンにする'
+            }
+            title={
+              settings.commentaryEnabled ? 'じっきょう：オン' : 'じっきょう：オフ'
+            }
+            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+              settings.commentaryEnabled
+                ? 'bg-[#FFFBEB] hover:bg-amber-100 border-[#F59E0B]'
+                : 'bg-white hover:bg-stone-50 border-[#D5DEC6]'
+            }`}
+          >
+            {settings.commentaryEnabled ? (
+              <Mic className="w-5 h-5 text-amber-600" />
+            ) : (
+              <MicOff className="w-5 h-5 text-[#8A9080]" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
             aria-label={settings.soundEnabled ? 'おとをけす' : 'おとをだす'}
+            title={settings.soundEnabled ? 'こうかおん：オン' : 'こうかおん：オフ'}
             className="w-10 h-10 rounded-xl bg-white hover:bg-amber-50 border border-[#D5DEC6] flex items-center justify-center shrink-0 transition-colors"
           >
             {settings.soundEnabled ? (
@@ -116,10 +151,16 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pb-28 sm:pb-12 pt-3 space-y-6">
+      <main
+        className="flex-1 w-full max-w-7xl mx-auto pb-28 sm:pb-12 pt-3 space-y-5 sm:space-y-6 [@media(max-height:500px)]:space-y-4 [@media(max-height:500px)]:pt-1"
+        style={{
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
         {/* Hero Intro */}
-        <section className="text-center max-w-2xl mx-auto space-y-2 py-2">
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-[#2A2B25] leading-tight text-balance">
+        <section className="text-center max-w-2xl mx-auto space-y-1.5 sm:space-y-2 py-1 sm:py-2">
+          <h1 className="text-2xl sm:text-5xl [@media(max-height:500px)]:text-2xl font-extrabold text-[#2A2B25] leading-tight text-balance">
             みんなで ゴールを めざそう！
           </h1>
           <p className="text-sm sm:text-base font-bold text-[#5C6154]">
@@ -250,7 +291,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
             {players.map((player, index) => {
               const color = getColorById(player.colorId);
               const char = getCharacterById(player.characterId);
@@ -335,7 +376,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                                     : swatch.name
                                 }
                                 aria-label={`${swatch.name}（${swatch.symbolName}）`}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold transition-transform ${
+                                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-extrabold transition-transform ${
                                   isActive
                                     ? 'scale-110 ring-[3px] ring-[#2A2B25] ring-offset-1'
                                     : usedByOther
@@ -375,11 +416,18 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
       </main>
 
       {/* Mobile Sticky Bottom Start Button (stays well within 15% viewport cap) */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 p-3 bg-[#F3F7EC]/95 backdrop-blur-sm border-t border-[#D5DEC6]">
+      <div
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 pt-2.5 bg-[#F3F7EC]/95 backdrop-blur-sm border-t border-[#D5DEC6]"
+        style={{
+          paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+          paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+        }}
+      >
         <button
           type="button"
           onClick={onStartGame}
-          className="w-full inline-flex items-center justify-center gap-2.5 py-3.5 rounded-2xl toy-btn-primary text-lg font-extrabold whitespace-nowrap"
+          className="w-full inline-flex items-center justify-center gap-2.5 py-3 [@media(max-height:500px)]:py-2.5 rounded-2xl toy-btn-primary text-base sm:text-lg font-extrabold whitespace-nowrap"
         >
           <Play className="w-5 h-5 fill-current" />
           <span>{players.length}にんで スタート！</span>

@@ -1,5 +1,5 @@
-/* みんなですごろく - Service Worker (強制クリーン更新対応) */
-const CACHE_VERSION = 'sugoroku-cache-v1.4.0';
+/* 実況すごろく！ - Service Worker (強制クリーン更新対応) */
+const CACHE_VERSION = 'sugoroku-cache-v1.8.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -75,6 +75,23 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => caches.match('./index.html') || caches.match('./'))
+    );
+    return;
+  }
+
+  // 実況音声MP3は一度取得したらキャッシュ優先で高速＆オフライン再生
+  if (url.pathname.endsWith('.mp3')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        });
+      })
     );
     return;
   }

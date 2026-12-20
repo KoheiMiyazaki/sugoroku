@@ -121,7 +121,30 @@ export const soundFX = {
     const times = [0, 0.1, 0.2, 0.32, 0.5, 0.62];
     const durs = [0.12, 0.12, 0.12, 0.22, 0.12, 0.48];
     notes.forEach((n, idx) => {
-      playTone(n, durs[idx], 'triangle', 0.17, times[idx]);
+      playTone(n, durs[idx], 'triangle', 0.15, times[idx]);
     });
+  },
+
+  leadChange(enabled: boolean) {
+    if (!enabled) return;
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((n, idx) => {
+      playTone(n, idx === 3 ? 0.32 : 0.11, 'triangle', 0.14, idx * 0.08);
+    });
+  },
+
+  nearGoal(enabled: boolean) {
+    if (!enabled) return;
+    playTone(698.46, 0.12, 'triangle', 0.11, 0);
+    playTone(880.0, 0.14, 'triangle', 0.11, 0.14);
+    playTone(1046.5, 0.22, 'triangle', 0.12, 0.28);
+  },
+
+  bounce(enabled: boolean) {
+    if (!enabled) return;
+    playTone(520, 0.09, 'sine', 0.12, 0);
+    playTone(360, 0.11, 'sine', 0.11, 0.08);
+    playTone(460, 0.1, 'sine', 0.1, 0.17);
+    playTone(290, 0.2, 'sine', 0.11, 0.26);
   },
 };

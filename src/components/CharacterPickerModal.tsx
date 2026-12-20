@@ -41,12 +41,12 @@ export const CharacterPickerModal: React.FC<CharacterPickerModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[88dvh] flex flex-col rounded-3xl board-card overflow-hidden animate-modal-pop"
+        className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-3xl board-card overflow-hidden animate-modal-pop"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between gap-3 px-5 py-4 border-b-2"
+          className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4 [@media(max-height:500px)]:py-2 border-b-2 shrink-0"
           style={{ backgroundColor: color.softBg, borderColor: color.ringHex }}
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -76,7 +76,7 @@ export const CharacterPickerModal: React.FC<CharacterPickerModalProps> = ({
         </div>
 
         {/* Category Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-4 pb-3 bg-[#F8FAF3] border-b border-[#E2EBD4]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 sm:p-4 pb-2.5 sm:pb-3 [@media(max-height:500px)]:p-2.5 bg-[#F8FAF3] border-b border-[#E2EBD4] shrink-0">
           {CHARACTER_CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
             return (
@@ -84,7 +84,7 @@ export const CharacterPickerModal: React.FC<CharacterPickerModalProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
-                className={`flex items-center justify-center gap-1.5 px-3 py-3 rounded-2xl text-sm font-extrabold whitespace-nowrap transition-all border-2 ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-3 [@media(max-height:500px)]:py-2 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all border-2 ${
                   active
                     ? 'bg-white text-[#2A2B25] border-[#F59E0B] shadow-[0_3px_0_#D97706]'
                     : 'bg-white/60 text-[#5C6154] border-[#DFE5D2] hover:bg-white'
@@ -100,7 +100,7 @@ export const CharacterPickerModal: React.FC<CharacterPickerModalProps> = ({
         </div>
 
         {/* Character Grid */}
-        <div className="p-4 sm:p-5 overflow-y-auto nice-scroll grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#FFFDF7]">
+        <div className="p-3.5 sm:p-5 overflow-y-auto nice-scroll grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3 bg-[#FFFDF7] flex-1">
           {filtered.map((char) => {
             const isSelected = player.characterId === char.id;
             const otherOwner = usedCharacterIds.get(char.id);

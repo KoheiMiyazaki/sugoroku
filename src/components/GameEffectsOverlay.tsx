@@ -1,0 +1,210 @@
+import React, { useMemo } from 'react';
+
+export type GameEffectKind =
+  | 'leadChange'
+  | 'nearGoal'
+  | 'bounceBack'
+  | 'forward'
+  | 'back'
+  | 'bonus'
+  | 'swap'
+  | 'quizHard'
+  | 'goal';
+
+export interface ActiveGameEffect {
+  id: number;
+  kind: GameEffectKind;
+  emoji: string;
+  label: string;
+  sublabel?: string;
+  accentHex?: string;
+  confetti?: boolean;
+  speedLines?: boolean;
+  flash?: boolean;
+}
+
+interface GameEffectsOverlayProps {
+  effect: ActiveGameEffect | null;
+}
+
+const CONFETTI_COLORS = [
+  '#F59E0B',
+  '#EF4444',
+  '#0EA5E9',
+  '#22C55E',
+  '#EC4899',
+  '#8B5CF6',
+  '#FACC15',
+];
+
+const EFFECT_THEME: Record<
+  GameEffectKind,
+  { bg: string; border: string; text: string; ray: string; glow: string }
+> = {
+  leadChange: {
+    bg: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)',
+    border: '#D97706',
+    text: '#78350F',
+    ray: 'rgba(245, 158, 11, 0.28)',
+    glow: '0 12px 32px rgba(217, 119, 6, 0.42)',
+  },
+  nearGoal: {
+    bg: 'linear-gradient(135deg, #FEE2E2 0%, #FED7AA 100%)',
+    border: '#EA580C',
+    text: '#7C2D12',
+    ray: 'rgba(249, 115, 22, 0.26)',
+    glow: '0 12px 32px rgba(234, 88, 12, 0.4)',
+  },
+  bounceBack: {
+    bg: 'linear-gradient(135deg, #FFEDD5 0%, #FED7AA 100%)',
+    border: '#C2410C',
+    text: '#7C2D12',
+    ray: 'rgba(234, 88, 12, 0.22)',
+    glow: '0 10px 26px rgba(194, 65, 12, 0.35)',
+  },
+  forward: {
+    bg: 'linear-gradient(135deg, #DCFCE7 0%, #BBF7D0 100%)',
+    border: '#16A34A',
+    text: '#14532D',
+    ray: 'rgba(34, 197, 94, 0.24)',
+    glow: '0 12px 28px rgba(22, 163, 74, 0.36)',
+  },
+  back: {
+    bg: 'linear-gradient(135deg, #FFE4E6 0%, #FECDD3 100%)',
+    border: '#E11D48',
+    text: '#881337',
+    ray: 'rgba(225, 29, 72, 0.18)',
+    glow: '0 10px 24px rgba(225, 29, 72, 0.3)',
+  },
+  bonus: {
+    bg: 'linear-gradient(135deg, #FEF9C3 0%, #FDE047 100%)',
+    border: '#CA8A04',
+    text: '#713F12',
+    ray: 'rgba(250, 204, 21, 0.3)',
+    glow: '0 12px 32px rgba(202, 138, 4, 0.44)',
+  },
+  swap: {
+    bg: 'linear-gradient(135deg, #EDE9FE 0%, #DDD6FE 100%)',
+    border: '#7C3AED',
+    text: '#4C1D95',
+    ray: 'rgba(139, 92, 246, 0.26)',
+    glow: '0 12px 32px rgba(124, 58, 237, 0.4)',
+  },
+  quizHard: {
+    bg: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)',
+    border: '#D97706',
+    text: '#78350F',
+    ray: 'rgba(245, 158, 11, 0.32)',
+    glow: '0 14px 36px rgba(217, 119, 6, 0.48)',
+  },
+  goal: {
+    bg: 'linear-gradient(135deg, #FEF3C7 0%, #FDE047 100%)',
+    border: '#B45309',
+    text: '#78350F',
+    ray: 'rgba(245, 158, 11, 0.34)',
+    glow: '0 14px 40px rgba(180, 83, 9, 0.5)',
+  },
+};
+
+export const GameEffectsOverlay: React.FC<GameEffectsOverlayProps> = ({ effect }) => {
+  const confetti = useMemo(() => {
+    if (!effect?.confetti) return [];
+    const count = effect.kind === 'goal' ? 36 : 24;
+    return Array.from({ length: count }, (_, idx) => ({
+      left: `${(idx * 97.3) % 98}%`,
+      delay: `${(idx % 8) * 0.08}s`,
+      duration: `${1.8 + (idx % 5) * 0.28}s`,
+      color: CONFETTI_COLORS[idx % CONFETTI_COLORS.length],
+      size: idx % 3 === 0 ? 12 : idx % 3 === 1 ? 9 : 7,
+      round: idx % 4 === 0,
+    }));
+  }, [effect]);
+
+  if (!effect) return null;
+
+  const theme = EFFECT_THEME[effect.kind];
+
+  return (
+    <div
+      key={effect.id}
+      className="pointer-events-none fixed inset-0 z-[45] overflow-hidden flex items-center justify-center"
+      aria-hidden="true"
+    >
+      {/* Screen Flash */}
+      {effect.flash && (
+        <div
+          className="absolute inset-0 animate-fx-flash"
+          style={{
+            background: `radial-gradient(circle at 50% 45%, rgba(255,255,255,0.88) 0%, ${theme.ray} 55%, transparent 100%)`,
+          }}
+        />
+      )}
+
+      {/* Radial Comic Burst / Sunburst Rays */}
+      {effect.speedLines && (
+        <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+          <div
+            className="w-[160vmax] h-[160vmax] animate-fx-rays opacity-75"
+            style={{
+              background: `repeating-conic-gradient(from 0deg, ${theme.ray} 0deg 9deg, transparent 9deg 22.5deg)`,
+            }}
+          />
+        </div>
+      )}
+
+      {/* Confetti Burst */}
+      {confetti.length > 0 && (
+        <div className="absolute inset-0 overflow-hidden">
+          {confetti.map((c, idx) => (
+            <span
+              key={idx}
+              className="absolute top-0 animate-confetti"
+              style={{
+                left: c.left,
+                width: c.size,
+                height: c.round ? c.size : c.size * 1.4,
+                borderRadius: c.round ? '9999px' : '2px',
+                backgroundColor: c.color,
+                animationDelay: c.delay,
+                animationDuration: c.duration,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Punchy Dramatic Stamp Banner */}
+      <div
+        className="relative flex items-center gap-3 sm:gap-4 px-5 sm:px-8 py-3 sm:py-4 rounded-3xl border-[4px] animate-fx-stamp max-w-[90vw]"
+        style={{
+          background: theme.bg,
+          borderColor: effect.accentHex ?? theme.border,
+          boxShadow: `${theme.glow}, 0 6px 0 ${theme.border}`,
+        }}
+      >
+        <span className="text-3xl sm:text-5xl leading-none shrink-0 animate-fx-emoji-pop">
+          {effect.emoji}
+        </span>
+        <div className="min-w-0">
+          <p
+            className="text-xl sm:text-3xl [@media(max-height:500px)]:text-lg font-extrabold leading-tight tracking-tight"
+            style={{ color: theme.text }}
+          >
+            {effect.label}
+          </p>
+          {effect.sublabel && (
+            <p
+              className="text-xs sm:text-base font-extrabold opacity-90 truncate mt-0.5"
+              style={{ color: theme.text }}
+            >
+              {effect.sublabel}
+            </p>
+          )}
+        </div>
+        <span className="text-2xl sm:text-3xl leading-none shrink-0 animate-fx-twinkle">
+          ✨
+        </span>
+      </div>
+    </div>
+  );
+};

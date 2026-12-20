@@ -3,7 +3,11 @@ build/
 dist/
 coverage/
 .DS_Store
+Thumbs.db
 *.log
+*.wav
 .env*
 !.env.example
 .aistudio/
+.gen_*.mjs
+.fix_*.mjs
