@@ -1,0 +1,125 @@
+import { GAME_CONFIG } from '../data/gameData';
+import type {
+  GameSettings,
+  PlayerConfig,
+  SavedGameState,
+  WinRecord,
+} from '../types/game';
+
+const KEYS = {
+  players: `${GAME_CONFIG.storageKeyPrefix}players`,
+  settings: `${GAME_CONFIG.storageKeyPrefix}settings`,
+  activeGame: `${GAME_CONFIG.storageKeyPrefix}active_game`,
+  records: `${GAME_CONFIG.storageKeyPrefix}win_records`,
+};
+
+function safeRead<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWrite<T>(key: string, value: T): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ストレージ容量超過やプライベートモード等は安全にスキップ
+  }
+}
+
+export function loadPlayers(): PlayerConfig[] | null {
+  const data = safeRead<PlayerConfig[] | null>(KEYS.players, null);
+  if (!Array.isArray(data) || data.length === 0) return null;
+  return data;
+}
+
+export function savePlayers(players: PlayerConfig[]): void {
+  safeWrite(KEYS.players, players);
+}
+
+export function loadSettings(): GameSettings {
+  const stored = safeRead<Partial<GameSettings>>(KEYS.settings, {});
+  return {
+    ...GAME_CONFIG.defaultSettings,
+    ...stored,
+    exactGoal: true,
+  };
+}
+
+export function saveSettings(settings: GameSettings): void {
+  safeWrite(KEYS.settings, settings);
+}
+
+export function loadActiveGame(): SavedGameState | null {
+  const saved = safeRead<SavedGameState | null>(KEYS.activeGame, null);
+  if (!saved || !Array.isArray(saved.players) || !Array.isArray(saved.board)) {
+    return null;
+  }
+  return saved;
+}
+
+export function saveActiveGame(state: SavedGameState): void {
+  safeWrite(KEYS.activeGame, state);
+}
+
+export function clearActiveGame(): void {
+  try {
+    window.localStorage.removeItem(KEYS.activeGame);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadWinRecords(): WinRecord[] {
+  const data = safeRead<WinRecord[]>(KEYS.records, []);
+  return Array.isArray(data) ? data : [];
+}
+
+export function recordGameResults(
+  players: { name: string; finishedRank: number | null; characterId: string; colorId: string }[]
+): WinRecord[] {
+  const records = loadWinRecords();
+  const map = new Map<string, WinRecord>();
+
+  records.forEach((r) => {
+    map.set(r.name, { ...r });
+  });
+
+  players.forEach((p) => {
+    const cleanName = p.name.trim() || 'プレイヤー';
+    const existing = map.get(cleanName) ?? {
+      name: cleanName,
+      wins: 0,
+      plays: 0,
+      lastCharacterId: p.characterId,
+      lastColorId: p.colorId,
+    };
+    existing.plays += 1;
+    if (p.finishedRank === 1) {
+      existing.wins += 1;
+    }
+    existing.lastCharacterId = p.characterId;
+    existing.lastColorId = p.colorId;
+    map.set(cleanName, existing);
+  });
+
+  const next = Array.from(map.values()).sort((a, b) => {
+    if (b.wins !== a.wins) return b.wins - a.wins;
+    return b.plays - a.plays;
+  });
+
+  safeWrite(KEYS.records, next);
+  return next;
+}
+
+export function clearWinRecords(): void {
+  try {
+    window.localStorage.removeItem(KEYS.records);
+  } catch {
+    // ignore
+  }
+}

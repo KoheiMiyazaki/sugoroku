@@ -1,0 +1,127 @@
+/**
+ * Web Audio API を使ったオンメモリ効果音シンセサイザー
+ * 外部音声ファイル（mp3/wav）を一切使わずに、やさしい木琴・おもちゃ風サウンドを生成します。
+ */
+
+let audioCtx: AudioContext | null = null;
+
+function getCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioContextClass =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return null;
+  if (!audioCtx) {
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playTone(
+  frequency: number,
+  duration: number,
+  type: OscillatorType = 'triangle',
+  volume = 0.14,
+  delay = 0
+) {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const startTime = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(frequency, startTime);
+
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(volume, startTime + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.02);
+}
+
+export const soundFX = {
+  tap(enabled: boolean) {
+    if (!enabled) return;
+    playTone(580, 0.07, 'sine', 0.1);
+  },
+
+  diceTick(enabled: boolean) {
+    if (!enabled) return;
+    const freq = 320 + Math.random() * 240;
+    playTone(freq, 0.045, 'square', 0.045);
+  },
+
+  diceLand(enabled: boolean, value: number) {
+    if (!enabled) return;
+    const base = 360 + value * 45;
+    playTone(base, 0.14, 'triangle', 0.15, 0);
+    playTone(base * 1.25, 0.18, 'triangle', 0.12, 0.06);
+  },
+
+  hop(enabled: boolean, stepIndex: number) {
+    if (!enabled) return;
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const freq = pentatonic[stepIndex % pentatonic.length];
+    playTone(freq, 0.11, 'triangle', 0.14);
+  },
+
+  forward(enabled: boolean) {
+    if (!enabled) return;
+    playTone(523.25, 0.12, 'triangle', 0.15, 0);
+    playTone(659.25, 0.12, 'triangle', 0.15, 0.09);
+    playTone(783.99, 0.22, 'triangle', 0.17, 0.18);
+  },
+
+  back(enabled: boolean) {
+    if (!enabled) return;
+    playTone(440, 0.13, 'sine', 0.13, 0);
+    playTone(349.23, 0.15, 'sine', 0.13, 0.1);
+    playTone(293.66, 0.22, 'sine', 0.12, 0.2);
+  },
+
+  bonus(enabled: boolean) {
+    if (!enabled) return;
+    playTone(659.25, 0.1, 'triangle', 0.14, 0);
+    playTone(783.99, 0.1, 'triangle', 0.14, 0.08);
+    playTone(987.77, 0.1, 'triangle', 0.15, 0.16);
+    playTone(1318.5, 0.28, 'triangle', 0.16, 0.24);
+  },
+
+  turnStart(enabled: boolean) {
+    if (!enabled) return;
+    playTone(523.25, 0.09, 'triangle', 0.14, 0);
+    playTone(659.25, 0.09, 'triangle', 0.14, 0.07);
+    playTone(1046.5, 0.22, 'triangle', 0.15, 0.14);
+  },
+
+  correct(enabled: boolean) {
+    if (!enabled) return;
+    playTone(659.25, 0.14, 'triangle', 0.16, 0);
+    playTone(880.0, 0.26, 'triangle', 0.18, 0.12);
+  },
+
+  wrong(enabled: boolean) {
+    if (!enabled) return;
+    playTone(310, 0.14, 'triangle', 0.12, 0);
+    playTone(260, 0.22, 'triangle', 0.12, 0.12);
+  },
+
+  goal(enabled: boolean) {
+    if (!enabled) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+    const times = [0, 0.1, 0.2, 0.32, 0.5, 0.62];
+    const durs = [0.12, 0.12, 0.12, 0.22, 0.12, 0.48];
+    notes.forEach((n, idx) => {
+      playTone(n, durs[idx], 'triangle', 0.17, times[idx]);
+    });
+  },
+};

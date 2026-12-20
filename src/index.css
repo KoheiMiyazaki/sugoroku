@@ -1,0 +1,455 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", system-ui, sans-serif;
+  --font-num: "Fredoka", "M PLUS Rounded 1c", system-ui, sans-serif;
+  --color-meadow: #f3f7ec;
+  --color-meadow-deep: #e2ebd4;
+  --color-paper: #fffdf7;
+  --color-ink: #2a2b25;
+  --color-ink-muted: #5c6154;
+  --color-sun: #f59e0b;
+  --color-sun-deep: #d97706;
+  --color-sky: #0ea5e9;
+  --color-sky-deep: #0284c7;
+  --color-coral: #ef4444;
+  --color-leaf: #22a06b;
+}
+
+@layer base {
+  /* Reset CSS: iOS Safari / Android Chrome の表示差をなくす基本リセット */
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    margin: 0;
+    padding: 0;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: manipulation;
+    overscroll-behavior-y: none;
+    background-color: var(--color-meadow);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    background-color: var(--color-meadow);
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(254, 243, 199, 0.75) 0%, transparent 42%),
+      radial-gradient(circle at 88% 14%, rgba(224, 242, 254, 0.65) 0%, transparent 38%),
+      radial-gradient(circle at 50% 92%, rgba(220, 237, 200, 0.7) 0%, transparent 48%),
+      radial-gradient(rgba(92, 114, 70, 0.08) 1.5px, transparent 1.5px);
+    background-size: auto, auto, auto, 28px 28px;
+    color: var(--color-ink);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, p, ul, ol, figure, blockquote {
+    margin: 0;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  input[type="text"],
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  img,
+  svg {
+    display: block;
+  }
+}
+
+.font-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Tactile toy-board surfaces */
+.board-card {
+  background-color: var(--color-paper);
+  border: 2px solid #dfe5d2;
+  box-shadow: 0 4px 0 rgba(92, 114, 70, 0.14);
+}
+
+.toy-btn-primary {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  color: #2b1d02;
+  border: 2px solid #b45309;
+  box-shadow: 0 5px 0 #b45309, 0 10px 20px rgba(180, 83, 9, 0.18);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+}
+
+.toy-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.toy-btn-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #b45309, 0 4px 10px rgba(180, 83, 9, 0.14);
+}
+
+.toy-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.toy-btn-sky {
+  background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 100%);
+  color: #ffffff;
+  border: 2px solid #0369a1;
+  box-shadow: 0 4px 0 #0369a1;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.toy-btn-sky:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #0369a1;
+}
+
+.toy-btn-green {
+  background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+  color: #052e16;
+  border: 2px solid #047857;
+  box-shadow: 0 4px 0 #047857;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.toy-btn-green:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #047857;
+}
+
+/* Dice tumble & token hop animations (compositor-only) */
+@keyframes diceTumble {
+  0% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-18deg) scale(1.08) translateY(-10px); }
+  45% { transform: rotate(16deg) scale(0.96) translateY(-4px); }
+  70% { transform: rotate(-12deg) scale(1.06) translateY(-12px); }
+  100% { transform: rotate(0deg) scale(1) translateY(0); }
+}
+
+.animate-dice-tumble {
+  animation: diceTumble 0.16s linear infinite;
+}
+
+@keyframes diceSettle {
+  0% { transform: scale(1.22) rotate(-8deg); }
+  60% { transform: scale(0.96) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.animate-dice-settle {
+  animation: diceSettle 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tokenActiveBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-token-active {
+  animation: tokenActiveBob 1.15s ease-in-out infinite;
+}
+
+@keyframes tokenHopIn {
+  0% { transform: translateY(-14px) scale(0.86); }
+  65% { transform: translateY(2px) scale(1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.animate-token-hop {
+  animation: tokenHopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modalPop {
+  0% { opacity: 0; transform: scale(0.9) translateY(14px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes confettiFall {
+  0% {
+    opacity: 1;
+    transform: translateY(-20vh) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(95vh) rotate(720deg);
+  }
+}
+
+.animate-confetti {
+  animation: confettiFall 2.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+/* Custom subtle scrollbars for player list */
+.nice-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.nice-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.nice-scroll::-webkit-scrollbar-thumb {
+  background: rgba(92, 114, 70, 0.25);
+  border-radius: 9999px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 3D Cube Dice Styles */
+.dice-scene {
+  perspective: 720px;
+  perspective-origin: 50% 42%;
+}
+
+.dice-cube {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 16%;
+  background: linear-gradient(145deg, #ffffff 0%, #ffffff 65%, #f3f4f6 100%);
+  border: 3px solid #111827;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.08), inset 0 2px 2px rgba(255, 255, 255, 0.95);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dice-face-inner {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes diceThrowArc {
+  0% {
+    transform: translate3d(-150px, -68px, 0) scale(0.74);
+  }
+  28% {
+    transform: translate3d(-58px, -110px, 0) scale(1.16);
+  }
+  48% {
+    transform: translate3d(-10px, 8px, 0) scale(0.98);
+  }
+  65% {
+    transform: translate3d(24px, -44px, 0) scale(1.08);
+  }
+  80% {
+    transform: translate3d(8px, 5px, 0) scale(0.99);
+  }
+  91% {
+    transform: translate3d(2px, -14px, 0) scale(1.03);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-dice-throw-arc {
+  animation: diceThrowArc 1.05s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes diceShadowPulse {
+  0% {
+    transform: translateX(-150px) scale(0.55);
+    opacity: 0.22;
+  }
+  28% {
+    transform: translateX(-58px) scale(0.65);
+    opacity: 0.18;
+  }
+  48% {
+    transform: translateX(-10px) scale(1.08);
+    opacity: 0.44;
+  }
+  65% {
+    transform: translateX(24px) scale(0.75);
+    opacity: 0.24;
+  }
+  80% {
+    transform: translateX(8px) scale(1.03);
+    opacity: 0.4;
+  }
+  91% {
+    transform: translateX(2px) scale(0.88);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    opacity: 0.42;
+  }
+}
+
+.animate-dice-shadow {
+  animation: diceShadowPulse 1.05s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes diceImpactRing {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.animate-dice-impact {
+  animation: diceImpactRing 0.55s ease-out 0.92s forwards;
+  opacity: 0;
+}
+
+/* Bold Turn Cut-In Animation */
+@keyframes cutInBackdrop {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.animate-cutin-bg {
+  animation: cutInBackdrop 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes cutInBanner {
+  0% {
+    transform: translate3d(-110%, 0, 0) skewY(-5deg);
+    opacity: 0;
+  }
+  18% {
+    transform: translate3d(0%, 0, 0) skewY(-5deg);
+    opacity: 1;
+  }
+  78% {
+    transform: translate3d(0%, 0, 0) skewY(-5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(110%, 0, 0) skewY(-5deg);
+    opacity: 0;
+  }
+}
+
+.animate-cutin-banner {
+  animation: cutInBanner 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes cutInAvatar {
+  0% {
+    transform: scale(0.35) rotate(-18deg);
+    opacity: 0;
+  }
+  26% {
+    transform: scale(1.12) rotate(4deg);
+    opacity: 1;
+  }
+  40% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(1.04) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.85) rotate(8deg);
+    opacity: 0;
+  }
+}
+
+.animate-cutin-avatar {
+  animation: cutInAvatar 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes cutInText {
+  0% {
+    transform: translate3d(56px, 0, 0) scale(0.92);
+    opacity: 0;
+  }
+  22% {
+    transform: translate3d(0, 0, 0) scale(1.03);
+    opacity: 1;
+  }
+  34% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-44px, 0, 0) scale(0.95);
+    opacity: 0;
+  }
+}
+
+.animate-cutin-text {
+  animation: cutInText 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dice-tumble,
+  .animate-dice-settle,
+  .animate-dice-throw-arc,
+  .animate-dice-shadow,
+  .animate-dice-impact,
+  .animate-cutin-bg,
+  .animate-cutin-banner,
+  .animate-cutin-avatar,
+  .animate-cutin-text,
+  .animate-token-active,
+  .animate-token-hop,
+  .animate-modal-pop,
+  .animate-confetti {
+    animation: none !important;
+  }
+}

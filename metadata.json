@@ -1,0 +1,6 @@
+{
+  "name": "みんなですごろく",
+  "description": "最大10人まであそべる、どうぶつ・きょうりゅう・おとこのこ・おんなのこが選べるカラフルなすごろくゲーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
