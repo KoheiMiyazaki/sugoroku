@@ -30,7 +30,74 @@ export type SquareType =
   | 'bonus_roll'
   | 'rest'
   | 'quiz'
-  | 'swap';
+  | 'swap'
+  | 'item';
+
+export type ItemId =
+  | 'silver_dice'
+  | 'gold_dice'
+  | 'warp_pickaxe'
+  | 'gather_whistle'
+  | 'charm'
+  | 'roadblock'
+  | 'gamble_dice'
+  | 'rocket'
+  | 'reverse_dice'
+  | 'sleep_pillow';
+
+export interface ItemDefinition {
+  id: ItemId;
+  name: string;
+  shortName: string;
+  description: string;
+  emoji: string;
+  bg: string;
+  border: string;
+  lip: string;
+  text: string;
+}
+
+export type ItemRatios = Record<ItemId, number>;
+
+export type ConfigurableSquareType =
+  | 'quiz'
+  | 'item'
+  | 'forward'
+  | 'back'
+  | 'bonus_roll'
+  | 'rest'
+  | 'swap'
+  | 'normal';
+
+export type SquareRatios = Record<ConfigurableSquareType, number>;
+
+export interface WarpTunnel {
+  id: string;
+  fromIndex: number;
+  toIndex: number;
+  creatorId: string;
+  colorHex: string;
+}
+
+export interface Roadblock {
+  id: string;
+  squareIndex: number;
+  creatorId: string;
+  colorHex: string;
+}
+
+export interface ActiveRocket {
+  launchIndex: number;
+  turnsLeft: number;
+  targetIndex: number;
+}
+
+export interface RocketAnimState {
+  id: number;
+  mode: 'launch' | 'land';
+  squareIndex: number;
+  playerId: string;
+}
 
 export interface BoardSquare {
   index: number;
@@ -42,7 +109,7 @@ export interface BoardSquare {
 }
 
 export interface CourseOption {
-  id: 'short' | 'standard' | 'long';
+  id: 'short' | 'standard' | 'long' | 'very_long' | 'ultra_long';
   name: string;
   subtitle: string;
   totalSquares: number; // includes start (0) and goal (totalSquares - 1)
@@ -77,6 +144,9 @@ export interface PlayerState extends PlayerConfig {
   finishedRank: number | null;
   turnsTaken: number;
   quizSolved: number;
+  items: ItemId[];
+  activeRocket?: ActiveRocket | null;
+  reverseDiceTurns?: number;
 }
 
 export interface GameSettings {
@@ -84,6 +154,9 @@ export interface GameSettings {
   commentaryEnabled: boolean; // 熱狂的スポーツ実況音声（デフォルトオン）
   exactGoal: boolean; // true: ピッタリでゴール / false: ゴールについたらクリア（こども向け標準）
   courseId: CourseOption['id'];
+  itemRatios: ItemRatios;
+  squareRatios: SquareRatios;
+  maxWarpTunnels: number;
 }
 
 export type AppScreen = 'SETUP' | 'PLAYING' | 'RESULT';
@@ -102,13 +175,29 @@ export interface ActiveEventModal {
   quiz?: QuizItem;
   quizResult?: 'correct' | 'wrong';
   swapTargetId?: string | null;
+  grantedItemId?: ItemId;
   hasApplied?: boolean;
+}
+
+export interface WarpSelectionState {
+  step: 'entrance' | 'exit' | 'confirm';
+  entranceIndex?: number;
+  exitIndex?: number;
+  playerId: string;
+}
+
+export interface RoadblockSelectionState {
+  step: 'select' | 'confirm';
+  squareIndex?: number;
+  playerId: string;
 }
 
 export interface SavedGameState {
   screen: AppScreen;
   players: PlayerState[];
   board: BoardSquare[];
+  warpTunnels?: WarpTunnel[];
+  roadblocks?: Roadblock[];
   currentPlayerIndex: number;
   roundNumber: number;
   finishCount: number;

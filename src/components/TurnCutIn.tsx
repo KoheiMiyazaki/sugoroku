@@ -67,13 +67,6 @@ export const TurnCutIn: React.FC<TurnCutInProps> = ({
             style={{ borderColor: isBonus ? '#FACC15' : color.ringHex }}
           >
             <CharacterAvatar characterId={char.id} size={96} className="w-[78%] h-[78%]" />
-            <span
-              className="absolute -bottom-2 -right-2 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs sm:text-base font-black border-[3px] border-white shadow-md"
-              style={{ backgroundColor: color.hex, color: color.textOnHex }}
-              aria-hidden="true"
-            >
-              {color.symbol}
-            </span>
           </div>
 
           {/* Bold Kinetic Typography */}

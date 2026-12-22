@@ -5,7 +5,15 @@ import {
   getCharacterById,
   getColorById,
 } from '../data/gameData';
-import type { BoardSquare, PlayerState } from '../types/game';
+import type {
+  BoardSquare,
+  PlayerState,
+  Roadblock,
+  RoadblockSelectionState,
+  RocketAnimState,
+  WarpSelectionState,
+  WarpTunnel,
+} from '../types/game';
 import {
   generateWindingLayout,
   type CourseOrientation,
@@ -16,6 +24,13 @@ import { CharacterAvatar } from './CharacterAvatar';
 interface GameBoardProps {
   board: BoardSquare[];
   players: PlayerState[];
+  warpTunnels?: WarpTunnel[];
+  warpSelection?: WarpSelectionState | null;
+  onSelectWarpSquare?: (squareIndex: number) => void;
+  roadblocks?: Roadblock[];
+  roadblockSelection?: RoadblockSelectionState | null;
+  onSelectRoadblockSquare?: (squareIndex: number) => void;
+  rocketAnim?: RocketAnimState | null;
   currentPlayerId: string;
   highlightedPlayerId: string | null;
   isIntroOverview: boolean;
@@ -88,6 +103,13 @@ function renderScenery(prop: SceneryProp) {
 export const GameBoard: React.FC<GameBoardProps> = ({
   board,
   players,
+  warpTunnels = [],
+  warpSelection = null,
+  onSelectWarpSquare,
+  roadblocks = [],
+  roadblockSelection = null,
+  onSelectRoadblockSquare,
+  rocketAnim = null,
   currentPlayerId,
   highlightedPlayerId,
   isIntroOverview,
@@ -104,6 +126,25 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const [camera, setCamera] = useState<CameraState>({ tx: 0, ty: 0, scale: 0.6 });
   const [animateCamera, setAnimateCamera] = useState(true);
   const [viewMode, setViewMode] = useState<'focus' | 'overview' | 'free'>('focus');
+  const [isShaking, setIsShaking] = useState(false);
+
+  // Trigger board shake via CSS class toggle instead of key remount,
+  // so active animations (e.g. rocket landing) and camera transitions never restart!
+  useEffect(() => {
+    if (shakeId <= 0) return;
+    setIsShaking(false);
+    let timer: number | null = null;
+    const raf = window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      timer = window.setTimeout(() => {
+        setIsShaking(false);
+      }, 460);
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [shakeId]);
 
   // Pointer tracking for smooth drag pan + 2-finger pinch zoom
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -305,6 +346,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     }
   }, [focusTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Auto-switch to overview when selecting a warp tunnel entrance or roadblock square so players can pick easily
+  useEffect(() => {
+    if (warpSelection?.step === 'entrance' || roadblockSelection?.step === 'select') {
+      setViewMode('overview');
+      goToOverview(true);
+    }
+  }, [warpSelection?.step, roadblockSelection?.step]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Pointer drag / pinch zoom handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button[data-map-control="true"]')) {
@@ -460,6 +509,138 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     (p) => p.finishedRank === null && p.position >= goalIndex - 4 && p.position < goalIndex
   );
 
+  const warpEntranceMap = useMemo(() => {
+    const map = new Map<number, WarpTunnel>();
+    warpTunnels.forEach((t) => map.set(t.fromIndex, t));
+    return map;
+  }, [warpTunnels]);
+
+  const roadblockMap = useMemo(() => {
+    const map = new Map<number, Roadblock>();
+    roadblocks.forEach((rb) => map.set(rb.squareIndex, rb));
+    return map;
+  }, [roadblocks]);
+
+  const rocketLaunchMap = useMemo(() => {
+    const map = new Map<number, PlayerState[]>();
+    players.forEach((p) => {
+      if (p.activeRocket) {
+        const list = map.get(p.activeRocket.launchIndex) ?? [];
+        list.push(p);
+        map.set(p.activeRocket.launchIndex, list);
+      }
+    });
+    return map;
+  }, [players]);
+
+  const roadblockCandidateSet = useMemo(() => {
+    if (!roadblockSelection) return null;
+    const set = new Set<number>();
+    if (roadblockSelection.step === 'select') {
+      board.forEach((sq) => {
+        if (sq.index >= 1 && sq.index < goalIndex && !roadblockMap.has(sq.index)) {
+          set.add(sq.index);
+        }
+      });
+    }
+    return set;
+  }, [roadblockSelection, board, goalIndex, roadblockMap]);
+
+  const warpCandidateSet = useMemo(() => {
+    if (!warpSelection) return null;
+    const creator = players.find((p) => p.id === warpSelection.playerId);
+    const set = new Set<number>();
+    if (!creator) return set;
+
+    if (warpSelection.step === 'entrance') {
+      const minEntranceIndex = Math.ceil(goalIndex / 2);
+      board.forEach((sq) => {
+        if (sq.index >= minEntranceIndex && sq.index < goalIndex) {
+          set.add(sq.index);
+        }
+      });
+    } else if (warpSelection.step === 'exit') {
+      board.forEach((sq) => {
+        if (
+          sq.index >= 1 &&
+          sq.index !== warpSelection.entranceIndex &&
+          goalIndex - sq.index > 6
+        ) {
+          set.add(sq.index);
+        }
+      });
+    }
+    return set;
+  }, [warpSelection, players, board, goalIndex]);
+
+  const buildArcGeometry = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const fromPt = layout.nodes[fromIndex];
+      const toPt = layout.nodes[toIndex];
+      if (!fromPt || !toPt) return null;
+
+      const dx = toPt.x - fromPt.x;
+      const dy = toPt.y - fromPt.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) return null;
+
+      const midX = (fromPt.x + toPt.x) / 2;
+      const midY = (fromPt.y + toPt.y) / 2;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      // Prefer arching upward slightly so arrows read like friendly parabolas
+      const flip = ny > 0 ? -1 : 1;
+      const arcOffset = Math.min(160, Math.max(48, dist * 0.25));
+      const cx = midX + nx * arcOffset * flip;
+      const cy = midY + ny * arcOffset * flip;
+
+      // Pull end point slightly back toward control point so arrowhead sits outside exit square
+      const endDx = toPt.x - cx;
+      const endDy = toPt.y - cy;
+      const endLen = Math.max(1, Math.hypot(endDx, endDy));
+      const pullback = Math.min(44, dist * 0.22);
+      const ex = toPt.x - (endDx / endLen) * pullback;
+      const ey = toPt.y - (endDy / endLen) * pullback;
+
+      return {
+        fromPt,
+        pathD: `M ${fromPt.x} ${fromPt.y} Q ${cx} ${cy} ${ex} ${ey}`,
+      };
+    },
+    [layout.nodes]
+  );
+
+  const warpArrows = useMemo(() => {
+    return warpTunnels
+      .map((tunnel) => {
+        const arc = buildArcGeometry(tunnel.fromIndex, tunnel.toIndex);
+        if (!arc) return null;
+        return {
+          tunnel,
+          fromPt: arc.fromPt,
+          pathD: arc.pathD,
+          safeId: tunnel.id.replace(/[^a-zA-Z0-9_-]/g, ''),
+        };
+      })
+      .filter((a): a is NonNullable<typeof a> => a !== null);
+  }, [warpTunnels, buildArcGeometry]);
+
+  const previewWarpArrow = useMemo(() => {
+    if (
+      !warpSelection ||
+      warpSelection.step !== 'confirm' ||
+      warpSelection.entranceIndex === undefined ||
+      warpSelection.exitIndex === undefined
+    ) {
+      return null;
+    }
+    const creator = players.find((p) => p.id === warpSelection.playerId);
+    const colorHex = creator ? getColorById(creator.colorId).hex : '#9333EA';
+    const arc = buildArcGeometry(warpSelection.entranceIndex, warpSelection.exitIndex);
+    if (!arc) return null;
+    return { colorHex, ...arc };
+  }, [warpSelection, players, buildArcGeometry]);
+
   return (
     <div
       ref={viewportRef}
@@ -468,6 +649,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onWheel={handleWheel}
+      data-map-viewport="true"
       className="relative w-full h-full overflow-hidden bg-[#F7F0DD] touch-none cursor-grab active:cursor-grabbing select-none"
       style={{
         backgroundImage:
@@ -476,8 +658,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     >
       {/* Shake wrapper for dramatic bounce/back/swap/high-roll moments */}
       <div
-        key={shakeId}
-        className={`relative w-full h-full ${shakeId > 0 ? 'animate-board-shake' : ''}`}
+        className={`relative w-full h-full ${isShaking ? 'animate-board-shake' : ''}`}
       >
       {/* Transformed Map World */}
       <div
@@ -553,6 +734,26 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           const isStart = sq.type === 'start';
           const isGoal = sq.type === 'goal';
           const isNormal = sq.type === 'normal';
+          const warpEntrance = warpEntranceMap.get(sq.index) ?? null;
+          const roadblock = roadblockMap.get(sq.index) ?? null;
+          const rocketLaunchers = rocketLaunchMap.get(sq.index) ?? [];
+          const isWarpCandidate = warpCandidateSet ? warpCandidateSet.has(sq.index) : false;
+          const isChosenEntrance = warpSelection?.entranceIndex === sq.index;
+          const isChosenExit = warpSelection?.exitIndex === sq.index;
+          const isRbCandidate = roadblockCandidateSet ? roadblockCandidateSet.has(sq.index) : false;
+          const isChosenRb = roadblockSelection?.squareIndex === sq.index;
+          const isWarpDimmed =
+            warpCandidateSet !== null &&
+            !isWarpCandidate &&
+            !isChosenEntrance &&
+            !isChosenExit;
+          const isRbDimmed =
+            roadblockCandidateSet !== null &&
+            !isRbCandidate &&
+            !isChosenRb;
+          const isDimmed = isWarpDimmed || isRbDimmed;
+          const isEntranceStep = warpSelection?.step === 'entrance';
+          const isExitStep = warpSelection?.step === 'exit';
 
           const nodeW = isGoal ? 132 : isStart ? 124 : isNormal ? 78 : 96;
           const nodeH = isGoal ? 104 : isStart ? 94 : isNormal ? 78 : 88;
@@ -575,10 +776,38 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 width: nodeW,
                 height: nodeH,
                 transform: 'translate(-50%, -50%)',
-                zIndex: isHighlightedSquare ? 40 : isCurrentSquare ? 30 : 15,
+                zIndex:
+                  isChosenEntrance || isChosenExit || isChosenRb
+                    ? 42
+                    : isWarpCandidate || isRbCandidate
+                    ? 38
+                    : isHighlightedSquare
+                    ? 40
+                    : isCurrentSquare
+                    ? 30
+                    : 15,
               }}
-              className="absolute flex items-center justify-center"
+              className={`absolute flex items-center justify-center transition-opacity ${
+                isDimmed ? 'opacity-30 grayscale-[35%]' : 'opacity-100'
+              }`}
             >
+              {/* Floating label for chosen Entrance / Exit / Roadblock during placement */}
+              {isChosenEntrance && (
+                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-full bg-fuchsia-600 text-white text-xs font-extrabold border-2 border-white shadow-md whitespace-nowrap">
+                  いりぐち
+                </span>
+              )}
+              {isChosenExit && (
+                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-full bg-sky-600 text-white text-xs font-extrabold border-2 border-white shadow-md whitespace-nowrap">
+                  でぐち
+                </span>
+              )}
+              {isChosenRb && (
+                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-full bg-orange-600 text-white text-xs font-extrabold border-2 border-white shadow-md whitespace-nowrap">
+                  🚧 ここ！
+                </span>
+              )}
+
               {/* Pulsing Goal Beacon (intensifies when any player is within 4 squares!) */}
               {isGoal && (
                 <span
@@ -605,25 +834,119 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (warpSelection) {
+                    if (isWarpCandidate) {
+                      onSelectWarpSquare?.(sq.index);
+                    }
+                    return;
+                  }
+                  if (roadblockSelection) {
+                    if (isRbCandidate) {
+                      onSelectRoadblockSquare?.(sq.index);
+                    }
+                    return;
+                  }
                   onSelectSquare?.(sq);
                 }}
                 className={`relative w-full h-full flex flex-col items-center justify-center transition-transform cursor-pointer focus-visible:outline-none ${
                   isNormal ? 'rounded-full' : isGoal ? 'rounded-[40%]' : 'rounded-2xl'
                 } ${
-                  isHighlightedSquare
+                  isChosenEntrance
+                    ? 'ring-[5px] ring-fuchsia-600 scale-110'
+                    : isChosenExit
+                    ? 'ring-[5px] ring-sky-600 scale-110'
+                    : isChosenRb
+                    ? 'ring-[5px] ring-orange-600 scale-110'
+                    : isWarpCandidate && isEntranceStep
+                    ? 'animate-warp-entrance scale-105 hover:scale-115'
+                    : isWarpCandidate && isExitStep
+                    ? 'animate-warp-exit scale-105 hover:scale-115'
+                    : isRbCandidate
+                    ? 'animate-roadblock-candidate scale-105 hover:scale-115'
+                    : isHighlightedSquare
                     ? 'ring-4 ring-sky-400 scale-110'
                     : isCurrentSquare
                     ? 'ring-4 ring-amber-400 scale-105'
                     : 'hover:scale-105'
                 }`}
                 style={{
-                  backgroundColor: isNormal ? '#FFFFFF' : vis.bg,
-                  border: `${isGoal || isStart ? 4 : 3.5}px solid ${
-                    isNormal ? '#7B5E44' : isGoal ? '#B91C1C' : vis.border
+                  backgroundColor:
+                    isWarpCandidate && isEntranceStep
+                      ? '#FDF4FF'
+                      : isWarpCandidate && isExitStep
+                      ? '#F0F9FF'
+                      : isRbCandidate || isChosenRb
+                      ? '#FFFBEB'
+                      : isNormal
+                      ? '#FFFFFF'
+                      : vis.bg,
+                  border: `${
+                    isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
+                      ? 5
+                      : roadblock
+                      ? 4.5
+                      : isGoal || isStart
+                      ? 4
+                      : 3.5
+                  }px solid ${
+                    isChosenEntrance || (isWarpCandidate && isEntranceStep)
+                      ? '#C026D3'
+                      : isChosenExit || (isWarpCandidate && isExitStep)
+                      ? '#0284C7'
+                      : isChosenRb || isRbCandidate
+                      ? '#EA580C'
+                      : roadblock
+                      ? '#EA580C'
+                      : warpEntrance
+                      ? warpEntrance.colorHex
+                      : isNormal
+                      ? '#7B5E44'
+                      : isGoal
+                      ? '#B91C1C'
+                      : vis.border
                   }`,
-                  boxShadow: `0 5px 0 ${isNormal ? '#604832' : vis.lip}`,
+                  boxShadow:
+                    isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
+                      ? undefined
+                      : `0 5px 0 ${roadblock ? '#9A3412' : isNormal ? '#604832' : vis.lip}`,
                 }}
               >
+                {/* Placed Roadblock hazard bar & icon */}
+                {(roadblock || isChosenRb) && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-1 bottom-0.5 h-2 rounded-full roadblock-hazard-stripe border border-black/35 opacity-95"
+                    />
+                    <span
+                      className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 rounded-full bg-amber-100 border-2 border-orange-600 shadow-sm text-sm leading-none whitespace-nowrap"
+                      title="行き止まり（1どだけ ストップ）"
+                    >
+                      🚧
+                    </span>
+                  </>
+                )}
+
+                {/* Rocket Launchpad Marker */}
+                {rocketLaunchers.length > 0 && (
+                  <span
+                    className="absolute -bottom-2 -left-2 z-20 px-1 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold bg-sky-100 border-2 border-sky-600 text-sky-900 shadow-sm leading-none"
+                    title="ロケットはっしゃ マス"
+                  >
+                    🚀
+                  </span>
+                )}
+
+                {/* Warp Entrance Badge */}
+                {warpEntrance && (
+                  <span
+                    className="absolute -bottom-2 -right-2 w-6 h-6 rounded-full flex items-center justify-center text-xs bg-white border-2 shadow-sm leading-none"
+                    style={{ borderColor: warpEntrance.colorHex }}
+                    title={`ワープ いりぐち → ${warpEntrance.toIndex}マス`}
+                  >
+                    🌀
+                  </span>
+                )}
                 {/* Node number badge */}
                 {!isStart && !isGoal && (
                   <span
@@ -705,6 +1028,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     const isTurn = p.id === currentPlayerId;
                     const isHl = p.id === highlightedPlayerId;
 
+                    const isFlyingNow =
+                      rocketAnim !== null && rocketAnim.playerId === p.id;
+                    const revTurns = p.reverseDiceTurns ?? 0;
+
                     return (
                       <button
                         key={p.id}
@@ -716,8 +1043,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                         }}
                         title={`${p.name}（${c.name}・${char.name}）`}
                         aria-label={`${p.name} ${c.name}`}
-                        className={`pointer-events-auto relative rounded-full flex items-center justify-center bg-white border-[3px] shadow-md transition-transform shrink-0 ${
-                          isTurn
+                        className={`pointer-events-auto relative rounded-full flex items-center justify-center bg-white border-[3px] shadow-md transition-all shrink-0 ${
+                          isFlyingNow
+                            ? 'opacity-0 scale-50 pointer-events-none'
+                            : p.activeRocket
+                            ? 'opacity-65 z-10'
+                            : isTurn
                             ? 'animate-token-active ring-2 ring-amber-400 z-30'
                             : isHl
                             ? 'scale-115 ring-2 ring-sky-500 z-30'
@@ -734,13 +1065,38 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                           characterId={p.characterId}
                           size={Math.max(18, tokenSize - 10)}
                         />
-                        <span
-                          className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-black leading-none border border-white"
-                          style={{ backgroundColor: c.hex, color: c.textOnHex }}
-                          aria-hidden="true"
-                        >
-                          {c.symbol}
-                        </span>
+                        {p.items.includes('charm') && (
+                          <span
+                            className="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] leading-none bg-emerald-100 border border-emerald-600 shadow-sm"
+                            aria-label="おまもりあり"
+                          >
+                            🧿
+                          </span>
+                        )}
+                        {p.activeRocket && (
+                          <span
+                            className="absolute -top-2.5 -right-2.5 px-1 rounded-full flex items-center justify-center text-[9px] font-black leading-none bg-sky-600 text-white border border-white shadow-sm whitespace-nowrap"
+                            aria-label={`ロケットあと${p.activeRocket.turnsLeft}ターン`}
+                          >
+                            🚀{p.activeRocket.turnsLeft}
+                          </span>
+                        )}
+                        {revTurns > 0 && (
+                          <span
+                            className="absolute -bottom-2 -left-2 px-1 rounded-full flex items-center justify-center text-[9px] font-black leading-none bg-indigo-600 text-white border border-white shadow-sm whitespace-nowrap"
+                            aria-label={`逆サイコロあと${revTurns}ターン`}
+                          >
+                            ⏪{revTurns}
+                          </span>
+                        )}
+                        {p.skipTurns > 0 && (
+                          <span
+                            className="absolute -bottom-2 -right-2 px-1 rounded-full flex items-center justify-center text-[9px] font-black leading-none bg-purple-600 text-white border border-white shadow-sm whitespace-nowrap"
+                            aria-label={`おやすみあと${p.skipTurns}ターン`}
+                          >
+                            💤{p.skipTurns}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -749,6 +1105,245 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             </div>
           );
         })}
+
+        {/* Rocket Straight-Up Launch / Straight-Down Landing Animation Overlay */}
+        {rocketAnim && layout.nodes[rocketAnim.squareIndex] && (() => {
+          const rPt = layout.nodes[rocketAnim.squareIndex];
+          const rPlayer = players.find((pl) => pl.id === rocketAnim.playerId) ?? null;
+          const rColor = rPlayer ? getColorById(rPlayer.colorId).hex : '#0284C7';
+          const isLaunch = rocketAnim.mode === 'launch';
+          const smokePuffs = [
+            { x: '-58px', y: '-8px', size: 42, delay: isLaunch ? '0.06s' : '0.80s' },
+            { x: '58px', y: '-10px', size: 44, delay: isLaunch ? '0.08s' : '0.80s' },
+            { x: '-32px', y: '18px', size: 36, delay: isLaunch ? '0.14s' : '0.84s' },
+            { x: '34px', y: '18px', size: 38, delay: isLaunch ? '0.16s' : '0.84s' },
+            { x: '0px', y: '24px', size: 48, delay: isLaunch ? '0.04s' : '0.78s' },
+            { x: '-82px', y: '6px', size: 30, delay: isLaunch ? '0.18s' : '0.86s' },
+            { x: '82px', y: '6px', size: 30, delay: isLaunch ? '0.2s' : '0.86s' },
+          ];
+
+          return (
+            <div
+              key={`rocket-anim-${rocketAnim.id}`}
+              className="pointer-events-none absolute"
+              style={{
+                left: rPt.x,
+                top: rPt.y,
+                width: 0,
+                height: 0,
+                zIndex: 65,
+              }}
+              aria-hidden="true"
+            >
+              {/* Expanding ground ring */}
+              <span
+                className="absolute left-0 top-0 w-[132px] h-[132px] rounded-full border-[6px] animate-land-ripple"
+                style={{
+                  borderColor: rColor,
+                  animationDelay: isLaunch ? '0.08s' : '0.80s',
+                }}
+              />
+
+              {/* Billowing smoke puffs at launch / landing pad */}
+              {smokePuffs.map((s, sIdx) => (
+                <span
+                  key={sIdx}
+                  className={`absolute left-0 top-0 rounded-full bg-white/95 border border-stone-200 shadow-sm ${
+                    isLaunch ? 'animate-rocket-smoke' : 'animate-rocket-smoke-land'
+                  }`}
+                  style={
+                    {
+                      width: s.size,
+                      height: s.size,
+                      animationDelay: s.delay,
+                      '--smoke-x': s.x,
+                      '--smoke-y': s.y,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+
+              {/* Stylized Rocket with Player Avatar in Porthole */}
+              <div
+                className={`absolute left-0 top-0 flex flex-col items-center ${
+                  isLaunch ? 'animate-rocket-launch' : 'animate-rocket-land'
+                }`}
+              >
+                <div className="relative w-[96px] h-[142px] flex items-center justify-center drop-shadow-[0_10px_18px_rgba(15,23,42,0.34)]">
+                  <svg
+                    viewBox="0 0 100 150"
+                    className="w-full h-full overflow-visible"
+                    aria-hidden="true"
+                  >
+                    {/* Left & right fins */}
+                    <path d="M 24 88 L 6 116 L 28 112 Z" fill={rColor} stroke="#1E293B" strokeWidth="3.5" strokeLinejoin="round" />
+                    <path d="M 76 88 L 94 116 L 72 112 Z" fill={rColor} stroke="#1E293B" strokeWidth="3.5" strokeLinejoin="round" />
+                    {/* Nozzle */}
+                    <path d="M 36 114 L 64 114 L 70 128 L 30 128 Z" fill="#475569" stroke="#1E293B" strokeWidth="3.5" strokeLinejoin="round" />
+                    {/* Flame */}
+                    <g className="animate-rocket-flame">
+                      <path
+                        d="M 34 128 Q 50 184 66 128 Z"
+                        fill="#F97316"
+                        stroke="#EA580C"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d="M 41 128 Q 50 166 59 128 Z"
+                        fill="#FDE047"
+                      />
+                    </g>
+                    {/* Rocket body */}
+                    <path
+                      d="M 50 8 C 28 28 22 62 24 114 L 76 114 C 78 62 72 28 50 8 Z"
+                      fill="#FFFFFF"
+                      stroke="#1E293B"
+                      strokeWidth="4"
+                      strokeLinejoin="round"
+                    />
+                    {/* Nose cone */}
+                    <path
+                      d="M 50 8 C 39 18 32 30 29 42 L 71 42 C 68 30 61 18 50 8 Z"
+                      fill={rColor}
+                      stroke="#1E293B"
+                      strokeWidth="3.5"
+                      strokeLinejoin="round"
+                    />
+                    {/* Bottom stripe */}
+                    <path d="M 24 102 L 76 102 L 76 114 L 24 114 Z" fill={rColor} opacity="0.9" />
+                    {/* Porthole rim */}
+                    <circle cx="50" cy="70" r="21" fill="#E0F2FE" stroke="#1E293B" strokeWidth="4" />
+                  </svg>
+
+                  {/* Character inside porthole */}
+                  {rPlayer && (
+                    <div
+                      className="absolute left-1/2 -translate-x-1/2 w-[34px] h-[34px] rounded-full overflow-hidden flex items-center justify-center bg-sky-50"
+                      style={{ top: '49px' }}
+                    >
+                      <CharacterAvatar characterId={rPlayer.characterId} size={30} />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Parabolic Dashed Warp Tunnel Arrows Overlay (drawn above squares, below tokens via z-index) */}
+        {(warpArrows.length > 0 || previewWarpArrow !== null) && (
+          <svg
+            width={layout.width}
+            height={layout.height}
+            viewBox={`0 0 ${layout.width} ${layout.height}`}
+            className="absolute inset-0 pointer-events-none"
+            style={{ zIndex: 28 }}
+            aria-hidden="true"
+          >
+            <defs>
+              {warpArrows.map(({ safeId, tunnel }) => (
+                <marker
+                  key={`m-${safeId}`}
+                  id={`warp-arrow-${safeId}`}
+                  viewBox="0 0 12 12"
+                  refX="9"
+                  refY="6"
+                  markerWidth="6.5"
+                  markerHeight="6.5"
+                  orient="auto"
+                >
+                  <path
+                    d="M 1 1.5 L 10.5 6 L 1 10.5 z"
+                    fill={tunnel.colorHex}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.2"
+                    strokeLinejoin="round"
+                  />
+                </marker>
+              ))}
+              {previewWarpArrow && (
+                <marker
+                  id="warp-arrow-preview"
+                  viewBox="0 0 12 12"
+                  refX="9"
+                  refY="6"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path
+                    d="M 1 1.5 L 10.5 6 L 1 10.5 z"
+                    fill={previewWarpArrow.colorHex}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.4"
+                    strokeLinejoin="round"
+                  />
+                </marker>
+              )}
+            </defs>
+            {warpArrows.map(({ safeId, tunnel, fromPt, pathD }) => (
+              <g key={`wg-${safeId}`}>
+                {/* White halo underneath for high contrast across roads and squares */}
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  opacity="0.88"
+                />
+                {/* Colored parabolic dashed arrow */}
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={tunnel.colorHex}
+                  strokeWidth="5.5"
+                  strokeDasharray="12 9"
+                  strokeLinecap="round"
+                  markerEnd={`url(#warp-arrow-${safeId})`}
+                />
+                {/* Entrance origin dot */}
+                <circle
+                  cx={fromPt.x}
+                  cy={fromPt.y}
+                  r="8"
+                  fill={tunnel.colorHex}
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                />
+              </g>
+            ))}
+            {previewWarpArrow && (
+              <g className="animate-pulse">
+                <path
+                  d={previewWarpArrow.pathD}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  opacity="0.95"
+                />
+                <path
+                  d={previewWarpArrow.pathD}
+                  fill="none"
+                  stroke={previewWarpArrow.colorHex}
+                  strokeWidth="7"
+                  strokeDasharray="14 9"
+                  strokeLinecap="round"
+                  markerEnd="url(#warp-arrow-preview)"
+                />
+                <circle
+                  cx={previewWarpArrow.fromPt.x}
+                  cy={previewWarpArrow.fromPt.y}
+                  r="9"
+                  fill={previewWarpArrow.colorHex}
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                />
+              </g>
+            )}
+          </svg>
+        )}
       </div>
       </div>
 

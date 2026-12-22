@@ -147,4 +147,84 @@ export const soundFX = {
     playTone(460, 0.1, 'sine', 0.1, 0.17);
     playTone(290, 0.2, 'sine', 0.11, 0.26);
   },
+
+  itemGet(enabled: boolean) {
+    if (!enabled) return;
+    playTone(587.33, 0.09, 'triangle', 0.14, 0);
+    playTone(880.0, 0.11, 'triangle', 0.14, 0.07);
+    playTone(1174.66, 0.22, 'triangle', 0.15, 0.14);
+  },
+
+  whistle(enabled: boolean) {
+    if (!enabled) return;
+    playTone(1560, 0.16, 'sine', 0.11, 0);
+    playTone(1860, 0.24, 'sine', 0.11, 0.13);
+    playTone(1560, 0.12, 'sine', 0.09, 0.34);
+  },
+
+  warp(enabled: boolean) {
+    if (!enabled) return;
+    const notes = [330, 440, 587.33, 783.99, 1046.5];
+    notes.forEach((n, i) => {
+      playTone(n, 0.11, 'sine', 0.12, i * 0.05);
+    });
+  },
+
+  charm(enabled: boolean) {
+    if (!enabled) return;
+    playTone(783.99, 0.12, 'sine', 0.14, 0);
+    playTone(1046.5, 0.14, 'sine', 0.14, 0.08);
+    playTone(1318.5, 0.28, 'triangle', 0.15, 0.16);
+  },
+
+  roadblockPlace(enabled: boolean) {
+    if (!enabled) return;
+    playTone(280, 0.09, 'square', 0.08, 0);
+    playTone(210, 0.14, 'square', 0.09, 0.08);
+  },
+
+  roadblockStop(enabled: boolean) {
+    if (!enabled) return;
+    playTone(220, 0.12, 'sawtooth', 0.09, 0);
+    playTone(146.83, 0.24, 'square', 0.09, 0.08);
+  },
+
+  gamble(enabled: boolean) {
+    if (!enabled) return;
+    playTone(659.25, 0.08, 'triangle', 0.14, 0);
+    playTone(783.99, 0.08, 'triangle', 0.14, 0.06);
+    playTone(659.25, 0.08, 'triangle', 0.14, 0.12);
+    playTone(1046.5, 0.22, 'triangle', 0.16, 0.18);
+  },
+
+  rocketLaunch(enabled: boolean) {
+    if (!enabled) return;
+    const notes = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99];
+    notes.forEach((n, i) => {
+      playTone(n, 0.12, 'triangle', 0.13, i * 0.055);
+    });
+  },
+
+  rocketLand(enabled: boolean) {
+    if (!enabled) return;
+    playTone(196, 0.18, 'triangle', 0.16, 0);
+    playTone(392, 0.16, 'triangle', 0.15, 0.06);
+    playTone(587.33, 0.16, 'triangle', 0.15, 0.14);
+    playTone(783.99, 0.34, 'triangle', 0.16, 0.22);
+  },
+
+  reverseDice(enabled: boolean) {
+    if (!enabled) return;
+    playTone(698.46, 0.1, 'triangle', 0.13, 0);
+    playTone(587.33, 0.1, 'triangle', 0.13, 0.08);
+    playTone(466.16, 0.12, 'triangle', 0.13, 0.16);
+    playTone(349.23, 0.24, 'sine', 0.14, 0.24);
+  },
+
+  sleepPillow(enabled: boolean) {
+    if (!enabled) return;
+    playTone(523.25, 0.18, 'sine', 0.12, 0);
+    playTone(392.0, 0.2, 'sine', 0.11, 0.15);
+    playTone(329.63, 0.32, 'sine', 0.1, 0.32);
+  },
 };

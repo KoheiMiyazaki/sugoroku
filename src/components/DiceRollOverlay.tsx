@@ -11,6 +11,9 @@ interface DiceRollOverlayProps {
   player: PlayerState;
   landed: boolean;
   goalIndex?: number;
+  multiplier?: 1 | 2 | 3;
+  isGamble?: boolean;
+  isReverse?: boolean;
 }
 
 /**
@@ -23,6 +26,9 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
   player,
   landed,
   goalIndex,
+  multiplier = 1,
+  isGamble = false,
+  isReverse = false,
 }) => {
   const color = getColorById(player.colorId);
   const char = getCharacterById(player.characterId);
@@ -56,12 +62,13 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
 
   if (!visible) return null;
 
+  const totalSteps = targetValue * multiplier;
   const isExactGoal =
-    goalIndex !== undefined && player.position + targetValue === goalIndex;
+    !isReverse && goalIndex !== undefined && player.position + totalSteps === goalIndex;
   const overshoot =
-    goalIndex !== undefined ? player.position + targetValue - goalIndex : 0;
-  const willBounce = goalIndex !== undefined && overshoot > 0;
-  const isHighRoll = targetValue >= 5;
+    !isReverse && goalIndex !== undefined ? player.position + totalSteps - goalIndex : 0;
+  const willBounce = !isReverse && goalIndex !== undefined && overshoot > 0;
+  const isHighRoll = !isReverse && (targetValue >= 5 || multiplier > 1);
 
   return (
     <div
@@ -100,16 +107,35 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
         )}
 
         {/* Player header */}
-        <div className="relative z-10 flex items-center gap-2.5">
-          <div
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border-[2.5px] flex items-center justify-center shadow-sm"
-            style={{ borderColor: color.hex }}
-          >
-            <CharacterAvatar characterId={char.id} size={28} />
+        <div className="relative z-10 flex flex-col items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {isReverse && (
+              <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-indigo-100 border-indigo-500 text-indigo-900">
+                ⏪ 逆サイコロ！うしろへ もどる！
+              </span>
+            )}
+            {isGamble && (
+              <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-rose-100 border-rose-500 text-rose-900">
+                🎰 1・1・1・6・6・6！
+              </span>
+            )}
+            {multiplier > 1 && (
+              <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-amber-100 border-amber-500 text-amber-900">
+                {multiplier === 3 ? '🥇 3ばいサイコロ！' : '🥈 2ばいサイコロ！'}
+              </span>
+            )}
           </div>
-          <span className="text-base sm:text-lg font-extrabold text-[#3E2F21]">
-            {color.symbol} {player.name}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border-[2.5px] flex items-center justify-center shadow-sm"
+              style={{ borderColor: color.hex }}
+            >
+              <CharacterAvatar characterId={char.id} size={28} />
+            </div>
+            <span className="text-base sm:text-lg font-extrabold text-[#3E2F21]">
+              {player.name}
+            </span>
+          </div>
         </div>
 
         {/* 3D Rolling Arena */}
@@ -135,6 +161,7 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
               size={88}
               rotation={rotation}
               transitionDurationMs={1020}
+              isGamble={isGamble}
             />
           </div>
         </div>
@@ -150,9 +177,26 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
                 >
                   {targetValue}
                 </span>
-                <span>が でた！</span>
+                {multiplier > 1 ? (
+                  <>
+                    <span className="font-num text-lg sm:text-xl text-amber-700 mx-1">
+                      × {multiplier} ＝ {totalSteps}
+                    </span>
+                    <span className="text-base sm:text-lg">
+                      {isReverse ? 'マス もどる！' : 'マス！'}
+                    </span>
+                  </>
+                ) : isReverse ? (
+                  <span className="text-indigo-700">マス もどる！</span>
+                ) : (
+                  <span>が でた！</span>
+                )}
               </p>
-              {isExactGoal ? (
+              {isReverse ? (
+                <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300 animate-modal-pop">
+                  ⏪ {Math.min(player.position, totalSteps)}マス うしろへ！
+                </span>
+              ) : isExactGoal ? (
                 <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300 animate-modal-pop">
                   🏁 ピッタリ ゴール！！
                 </span>

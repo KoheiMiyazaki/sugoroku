@@ -34,7 +34,10 @@ function safeWrite<T>(key: string, value: T): void {
 export function loadPlayers(): PlayerConfig[] | null {
   const data = safeRead<PlayerConfig[] | null>(KEYS.players, null);
   if (!Array.isArray(data) || data.length === 0) return null;
-  return data;
+  return data.map((p) => ({
+    ...p,
+    name: (p.name ?? '').slice(0, GAME_CONFIG.maxPlayerNameLength),
+  }));
 }
 
 export function savePlayers(players: PlayerConfig[]): void {
@@ -48,6 +51,18 @@ export function loadSettings(): GameSettings {
     ...stored,
     commentaryEnabled: stored.commentaryEnabled ?? true,
     exactGoal: true,
+    itemRatios: {
+      ...GAME_CONFIG.defaultSettings.itemRatios,
+      ...(stored.itemRatios ?? {}),
+    },
+    squareRatios: {
+      ...GAME_CONFIG.defaultSettings.squareRatios,
+      ...(stored.squareRatios ?? {}),
+    },
+    maxWarpTunnels:
+      typeof stored.maxWarpTunnels === 'number' && Number.isFinite(stored.maxWarpTunnels)
+        ? Math.max(1, Math.min(10, Math.round(stored.maxWarpTunnels)))
+        : GAME_CONFIG.defaultSettings.maxWarpTunnels,
   };
 }
 
@@ -60,7 +75,38 @@ export function loadActiveGame(): SavedGameState | null {
   if (!saved || !Array.isArray(saved.players) || !Array.isArray(saved.board)) {
     return null;
   }
-  return saved;
+  return {
+    ...saved,
+    warpTunnels: Array.isArray(saved.warpTunnels) ? saved.warpTunnels : [],
+    roadblocks: Array.isArray(saved.roadblocks) ? saved.roadblocks : [],
+    players: saved.players.map((p) => ({
+      ...p,
+      items: Array.isArray(p.items) ? p.items : [],
+      activeRocket: p.activeRocket ?? null,
+      reverseDiceTurns:
+        typeof p.reverseDiceTurns === 'number' && Number.isFinite(p.reverseDiceTurns)
+          ? Math.max(0, Math.round(p.reverseDiceTurns))
+          : 0,
+    })),
+    settings: {
+      ...GAME_CONFIG.defaultSettings,
+      ...(saved.settings ?? {}),
+      exactGoal: true,
+      itemRatios: {
+        ...GAME_CONFIG.defaultSettings.itemRatios,
+        ...(saved.settings?.itemRatios ?? {}),
+      },
+      squareRatios: {
+        ...GAME_CONFIG.defaultSettings.squareRatios,
+        ...(saved.settings?.squareRatios ?? {}),
+      },
+      maxWarpTunnels:
+        typeof saved.settings?.maxWarpTunnels === 'number' &&
+        Number.isFinite(saved.settings.maxWarpTunnels)
+          ? Math.max(1, Math.min(10, Math.round(saved.settings.maxWarpTunnels)))
+          : GAME_CONFIG.defaultSettings.maxWarpTunnels,
+    },
+  };
 }
 
 export function saveActiveGame(state: SavedGameState): void {

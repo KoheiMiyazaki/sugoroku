@@ -30,7 +30,7 @@
     padding: 0;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    touch-action: manipulation;
+    touch-action: pan-x pan-y;
     overscroll-behavior-y: none;
     background-color: var(--color-meadow);
     color: var(--color-ink);
@@ -44,7 +44,7 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    touch-action: manipulation;
+    touch-action: pan-x pan-y;
     background-color: var(--color-meadow);
     background-image:
       radial-gradient(circle at 12% 10%, rgba(254, 243, 199, 0.75) 0%, transparent 42%),
@@ -571,6 +571,164 @@
   animation: floatSparkle 1.2s ease-out forwards;
 }
 
+@keyframes warpCandidateGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(217, 70, 239, 0.92), 0 0 18px 6px rgba(192, 38, 211, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.95), 0 0 28px 10px rgba(217, 70, 239, 0.65);
+  }
+}
+
+.animate-warp-entrance {
+  animation: warpCandidateGlow 1.05s ease-in-out infinite;
+}
+
+@keyframes warpExitGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.94), 0 0 18px 6px rgba(2, 132, 199, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.95), 0 0 28px 10px rgba(14, 165, 233, 0.65);
+  }
+}
+
+.animate-warp-exit {
+  animation: warpExitGlow 1.05s ease-in-out infinite;
+}
+
+@keyframes roadblockCandidateGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.94), 0 0 18px 6px rgba(245, 158, 11, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.98), 0 0 28px 10px rgba(234, 88, 12, 0.68);
+  }
+}
+
+.animate-roadblock-candidate {
+  animation: roadblockCandidateGlow 1.05s ease-in-out infinite;
+}
+
+.roadblock-hazard-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #facc15 0px,
+    #facc15 6px,
+    #1f2937 6px,
+    #1f2937 12px
+  );
+}
+
+.dice-face-gamble {
+  background: linear-gradient(145deg, #fffdf7 0%, #fef3c7 100%);
+  border-color: #9f1239;
+}
+
+/* Rocket straight-up launch & straight-down landing animations */
+@keyframes rocketLaunchUp {
+  0% {
+    transform: translate(-50%, -62%) translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  7% {
+    transform: translate(-50%, -62%) translate3d(-3px, 4px, 0) scaleX(1.06) scaleY(0.94);
+    opacity: 1;
+  }
+  13% {
+    transform: translate(-50%, -62%) translate3d(3px, 2px, 0) scaleX(1.05) scaleY(0.95);
+    opacity: 1;
+  }
+  19% {
+    transform: translate(-50%, -62%) translate3d(-2px, 6px, 0) scaleX(1.08) scaleY(0.92);
+    opacity: 1;
+  }
+  32% {
+    transform: translate(-50%, -62%) translate3d(0, -40px, 0) scale(1.06);
+    opacity: 1;
+  }
+  82% {
+    transform: translate(-50%, -62%) translate3d(0, -480px, 0) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -62%) translate3d(0, -640px, 0) scale(0.88);
+    opacity: 0;
+  }
+}
+
+.animate-rocket-launch {
+  animation: rocketLaunchUp 1.48s cubic-bezier(0.55, 0.04, 0.85, 0.38) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes rocketLandDown {
+  0% {
+    transform: translate(-50%, -62%) translate3d(0, -620px, 0) scale(0.92);
+    opacity: 0;
+  }
+  14% {
+    transform: translate(-50%, -62%) translate3d(0, -470px, 0) scale(1);
+    opacity: 1;
+  }
+  62% {
+    transform: translate(-50%, -62%) translate3d(0, 4px, 0) scaleX(1.12) scaleY(0.88);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(-50%, -62%) translate3d(0, -2px, 0) scaleX(0.98) scaleY(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -62%) translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-rocket-land {
+  animation: rocketLandDown 1.32s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes rocketFlameFlicker {
+  0%, 100% {
+    transform: scaleY(0.88) scaleX(0.94);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scaleY(1.28) scaleX(1.08);
+    opacity: 1;
+  }
+}
+
+.animate-rocket-flame {
+  transform-origin: 50% 0%;
+  animation: rocketFlameFlicker 0.12s ease-in-out infinite;
+}
+
+@keyframes rocketSmokePuff {
+  0% {
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(0.4);
+    opacity: 0.92;
+  }
+  45% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate3d(var(--smoke-x, 0px), var(--smoke-y, 0px), 0) scale(1.9);
+    opacity: 0;
+  }
+}
+
+.animate-rocket-smoke {
+  animation: rocketSmokePuff 0.95s ease-out forwards;
+}
+
+.animate-rocket-smoke-land {
+  animation: rocketSmokePuff 0.78s ease-out 0.80s forwards;
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
   .animate-dice-settle,
@@ -596,7 +754,15 @@
   .animate-goal-beacon,
   .animate-goal-beacon-hot,
   .animate-land-ripple,
-  .animate-float-sparkle {
+  .animate-float-sparkle,
+  .animate-warp-entrance,
+  .animate-warp-exit,
+  .animate-roadblock-candidate,
+  .animate-rocket-launch,
+  .animate-rocket-land,
+  .animate-rocket-flame,
+  .animate-rocket-smoke,
+  .animate-rocket-smoke-land {
     animation: none !important;
   }
 }

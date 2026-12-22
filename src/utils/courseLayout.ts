@@ -296,23 +296,39 @@ export function generateWindingLayout(
       ? 920
       : totalSquares <= 40
       ? 1000
-      : 1060
+      : totalSquares <= 50
+      ? 1060
+      : totalSquares <= 64
+      ? 1180
+      : 1320
     : totalSquares <= 26
     ? 1320
     : totalSquares <= 40
     ? 1520
-    : 1760;
+    : totalSquares <= 50
+    ? 1760
+    : totalSquares <= 64
+    ? 2160
+    : 2500;
   const height = isPortrait
     ? totalSquares <= 26
       ? 1340
       : totalSquares <= 40
       ? 1580
-      : 1840
+      : totalSquares <= 50
+      ? 1840
+      : totalSquares <= 64
+      ? 2260
+      : 2600
     : totalSquares <= 26
     ? 940
     : totalSquares <= 40
     ? 1080
-    : 1240;
+    : totalSquares <= 50
+    ? 1240
+    : totalSquares <= 64
+    ? 1520
+    : 1760;
 
   const padX = isPortrait ? 60 : 68;
   const padY = isPortrait ? 68 : 64;
@@ -339,7 +355,7 @@ export function generateWindingLayout(
     return best;
   };
 
-  const maxProps = isPortrait ? 24 : 28;
+  const maxProps = totalSquares > 50 ? (isPortrait ? 32 : 38) : isPortrait ? 24 : 28;
   for (let attempt = 0; attempt < 240 && scenery.length < maxProps; attempt++) {
     const x = 56 + rand() * (width - 112);
     const y = 56 + rand() * (height - 112);

@@ -8,6 +8,7 @@ interface Dice3DProps {
   size?: number;
   rotation?: { x: number; y: number; z?: number };
   transitionDurationMs?: number;
+  isGamble?: boolean;
 }
 
 const PIP_LAYOUTS: Record<number, [number, number][]> = {
@@ -87,13 +88,16 @@ export const Dice3DCube: React.FC<{
   size: number;
   rotation?: { x: number; y: number; z?: number };
   transitionDurationMs?: number;
-}> = ({ value, size, rotation, transitionDurationMs = 420 }) => {
+  isGamble?: boolean;
+}> = ({ value, size, rotation, transitionDurationMs = 420, isGamble = false }) => {
   const safeVal = Math.min(6, Math.max(1, value));
   const half = size / 2;
   const baseRot = FACE_ROTATIONS[safeVal];
   const rx = rotation ? rotation.x : baseRot.x - 14;
   const ry = rotation ? rotation.y : baseRot.y + 18;
   const rz = rotation?.z ?? 0;
+  const faceClass = isGamble ? 'dice-face dice-face-gamble' : 'dice-face';
+  const f = (n: number) => (isGamble ? (n <= 3 ? 1 : 6) : n);
 
   return (
     <div
@@ -111,40 +115,40 @@ export const Dice3DCube: React.FC<{
         }}
       >
         <div
-          className="dice-face"
+          className={faceClass}
           style={{ transform: `rotateY(0deg) translateZ(${half}px)` }}
         >
-          {renderFacePips(1)}
+          {renderFacePips(f(1))}
         </div>
         <div
-          className="dice-face"
+          className={faceClass}
           style={{ transform: `rotateY(90deg) translateZ(${half}px)` }}
         >
-          {renderFacePips(2)}
+          {renderFacePips(f(2))}
         </div>
         <div
-          className="dice-face"
+          className={faceClass}
           style={{ transform: `rotateX(90deg) translateZ(${half}px)` }}
         >
-          {renderFacePips(3)}
+          {renderFacePips(f(3))}
         </div>
         <div
-          className="dice-face"
+          className={faceClass}
           style={{ transform: `rotateX(-90deg) translateZ(${half}px)` }}
         >
-          {renderFacePips(4)}
+          {renderFacePips(f(4))}
         </div>
         <div
-          className="dice-face"
+          className={faceClass}
           style={{ transform: `rotateY(-90deg) translateZ(${half}px)` }}
         >
-          {renderFacePips(5)}
+          {renderFacePips(f(5))}
         </div>
         <div
-          className="dice-face"
+          className={faceClass}
           style={{ transform: `rotateY(180deg) translateZ(${half}px)` }}
         >
-          {renderFacePips(6)}
+          {renderFacePips(f(6))}
         </div>
       </div>
     </div>
@@ -157,9 +161,11 @@ export const Dice3D: React.FC<Dice3DProps> = ({
   onClick,
   disabled = false,
   size = 76,
+  isGamble = false,
 }) => {
   const safeVal = Math.min(6, Math.max(1, value));
-  const rot = FACE_ROTATIONS[safeVal];
+  const displayVal = isGamble ? (safeVal <= 3 ? 1 : 6) : safeVal;
+  const rot = FACE_ROTATIONS[displayVal];
 
   return (
     <button
@@ -179,10 +185,11 @@ export const Dice3D: React.FC<Dice3DProps> = ({
       />
       <div className={rolling ? 'opacity-30 scale-90 transition-all' : 'transition-all'}>
         <Dice3DCube
-          value={safeVal}
+          value={displayVal}
           size={size}
           rotation={{ x: rot.x - 16, y: rot.y + 20, z: 0 }}
           transitionDurationMs={360}
+          isGamble={isGamble}
         />
       </div>
     </button>

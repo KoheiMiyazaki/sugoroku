@@ -9,7 +9,16 @@ export type GameEffectKind =
   | 'bonus'
   | 'swap'
   | 'quizHard'
-  | 'goal';
+  | 'goal'
+  | 'item'
+  | 'whistle'
+  | 'warp'
+  | 'charm'
+  | 'roadblock'
+  | 'gamble'
+  | 'rocket'
+  | 'reverse'
+  | 'sleep';
 
 export interface ActiveGameEffect {
   id: number;
@@ -103,6 +112,69 @@ const EFFECT_THEME: Record<
     text: '#78350F',
     ray: 'rgba(245, 158, 11, 0.34)',
     glow: '0 14px 40px rgba(180, 83, 9, 0.5)',
+  },
+  item: {
+    bg: 'linear-gradient(135deg, #FCE7F3 0%, #FBCFE8 100%)',
+    border: '#DB2777',
+    text: '#831843',
+    ray: 'rgba(236, 72, 153, 0.28)',
+    glow: '0 12px 32px rgba(219, 39, 119, 0.4)',
+  },
+  whistle: {
+    bg: 'linear-gradient(135deg, #FCE7F3 0%, #FDE68A 100%)',
+    border: '#DB2777',
+    text: '#831843',
+    ray: 'rgba(236, 72, 153, 0.3)',
+    glow: '0 12px 34px rgba(219, 39, 119, 0.42)',
+  },
+  warp: {
+    bg: 'linear-gradient(135deg, #EDE9FE 0%, #C4B5FD 100%)',
+    border: '#7C3AED',
+    text: '#4C1D95',
+    ray: 'rgba(139, 92, 246, 0.3)',
+    glow: '0 12px 34px rgba(124, 58, 237, 0.44)',
+  },
+  charm: {
+    bg: 'linear-gradient(135deg, #DCFCE7 0%, #A7F3D0 100%)',
+    border: '#16A34A',
+    text: '#14532D',
+    ray: 'rgba(16, 185, 129, 0.3)',
+    glow: '0 12px 34px rgba(22, 163, 74, 0.42)',
+  },
+  roadblock: {
+    bg: 'linear-gradient(135deg, #FEF3C7 0%, #FDBA74 100%)',
+    border: '#EA580C',
+    text: '#7C2D12',
+    ray: 'rgba(234, 88, 12, 0.28)',
+    glow: '0 12px 34px rgba(234, 88, 12, 0.44)',
+  },
+  gamble: {
+    bg: 'linear-gradient(135deg, #FFE4E6 0%, #FDE68A 100%)',
+    border: '#E11D48',
+    text: '#881337',
+    ray: 'rgba(225, 29, 72, 0.28)',
+    glow: '0 12px 34px rgba(225, 29, 72, 0.44)',
+  },
+  rocket: {
+    bg: 'linear-gradient(135deg, #E0F2FE 0%, #BAE6FD 100%)',
+    border: '#0284C7',
+    text: '#0C4A6E',
+    ray: 'rgba(14, 165, 233, 0.3)',
+    glow: '0 12px 36px rgba(2, 132, 199, 0.46)',
+  },
+  reverse: {
+    bg: 'linear-gradient(135deg, #EEF2FF 0%, #C7D2FE 100%)',
+    border: '#4F46E5',
+    text: '#312E81',
+    ray: 'rgba(79, 70, 229, 0.28)',
+    glow: '0 12px 34px rgba(79, 70, 229, 0.42)',
+  },
+  sleep: {
+    bg: 'linear-gradient(135deg, #F3E8FF 0%, #E9D5FF 100%)',
+    border: '#9333EA',
+    text: '#581C87',
+    ray: 'rgba(147, 51, 234, 0.24)',
+    glow: '0 12px 34px rgba(147, 51, 234, 0.4)',
   },
 };
 

@@ -132,7 +132,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                     {p.name || 'プレイヤー'}
                   </p>
                   <p className="text-xs font-bold text-[#5C6154]">
-                    {c.symbol} {c.name} · {char.name}
+                    {c.name} · {char.name}
                   </p>
                 </div>
                 <p className="text-xs font-extrabold text-[#3F4636] font-num">
@@ -172,7 +172,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                         {p.name || 'プレイヤー'}
                       </p>
                       <p className="text-[11px] font-bold text-[#7A7F72]">
-                        {c.symbol} {c.name} · {char.name}
+                        {c.name} · {char.name}
                       </p>
                     </div>
                   </div>

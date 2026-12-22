@@ -4,6 +4,7 @@ import {
   SQUARE_VISUAL_MAP,
   getCharacterById,
   getColorById,
+  getItemById,
 } from '../data/gameData';
 import type { ActiveEventModal, PlayerState, QuizDifficulty } from '../types/game';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -62,7 +63,7 @@ export const EventModal: React.FC<EventModalProps> = ({
           </div>
           <div className="min-w-0">
             <p className="text-xs font-extrabold text-[#5C6154]">
-              {color.symbol} {player.name || 'プレイヤー'} のイベント
+              {player.name || 'プレイヤー'} のイベント
             </p>
             <h2 className="text-xl font-extrabold text-[#2A2B25] flex items-center gap-1.5">
               <span aria-hidden="true">{event.square.emoji}</span>
@@ -235,7 +236,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                             <CharacterAvatar characterId={target.characterId} size={28} />
                           </span>
                           <span className="font-extrabold text-sm text-[#2A2B25] truncate">
-                            {tc.symbol} {target.name}
+                            {target.name}
                           </span>
                         </div>
                         <span className="font-num text-xs font-extrabold text-[#5C6154] whitespace-nowrap">
@@ -262,6 +263,58 @@ export const EventModal: React.FC<EventModalProps> = ({
                 </button>
               )}
             </div>
+          ) : event.square.type === 'item' ? (
+            /* ITEM GET EVENT */
+            (() => {
+              const item = getItemById(event.grantedItemId ?? 'silver_dice');
+              return (
+                <div className="text-center space-y-4">
+                  <div
+                    className="relative overflow-hidden rounded-3xl p-5 border-[3px] space-y-2.5 animate-modal-pop"
+                    style={{
+                      backgroundColor: item.bg,
+                      borderColor: item.border,
+                      boxShadow: `0 6px 0 ${item.lip}33`,
+                    }}
+                  >
+                    <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                      <span className="absolute left-4 top-3 text-lg animate-float-sparkle">✨</span>
+                      <span
+                        className="absolute right-4 top-4 text-lg animate-float-sparkle"
+                        style={{ animationDelay: '0.2s' }}
+                      >
+                        ⭐
+                      </span>
+                    </div>
+                    <div className="relative text-6xl leading-none animate-fx-emoji-pop" aria-hidden="true">
+                      {item.emoji}
+                    </div>
+                    <div className="relative inline-block px-3 py-0.5 rounded-full bg-white/90 border border-black/10 text-xs font-extrabold text-pink-700">
+                      アイテム ゲット！
+                    </div>
+                    <h3
+                      className="relative text-xl sm:text-2xl font-extrabold leading-tight"
+                      style={{ color: item.text }}
+                    >
+                      {item.name}
+                    </h3>
+                    <p
+                      className="relative text-xs sm:text-sm font-bold leading-relaxed opacity-90"
+                      style={{ color: item.text }}
+                    >
+                      {item.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onConfirmEvent}
+                    className="w-full py-3.5 rounded-2xl toy-btn-primary text-base font-extrabold"
+                  >
+                    もらう！
+                  </button>
+                </div>
+              );
+            })()
           ) : (
             /* STANDARD FORWARD / BACK / BONUS ROLL / REST */
             <div className="text-center space-y-5">

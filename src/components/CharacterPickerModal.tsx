@@ -51,11 +51,10 @@ export const CharacterPickerModal: React.FC<CharacterPickerModalProps> = ({
         >
           <div className="flex items-center gap-3 min-w-0">
             <span
-              className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0"
-              style={{ backgroundColor: color.hex, color: color.textOnHex }}
-            >
-              {color.symbol}
-            </span>
+              className="w-7 h-7 rounded-full shrink-0 border-2 border-white shadow-sm"
+              style={{ backgroundColor: color.hex }}
+              aria-hidden="true"
+            />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#5C6154]">
                 {playerIndex + 1}ばんめ · {color.name}

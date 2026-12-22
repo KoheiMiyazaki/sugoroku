@@ -34,4 +34,36 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// マップ以外でのブラウザ標準ピンチ拡縮を防止（iOS Safari / Android Chrome / トラックパッド対応）
+if (typeof document !== 'undefined') {
+  const preventGesture = (e: Event) => {
+    e.preventDefault();
+  };
+  document.addEventListener('gesturestart', preventGesture, { passive: false });
+  document.addEventListener('gesturechange', preventGesture, { passive: false });
+  document.addEventListener('gestureend', preventGesture, { passive: false });
+
+  document.addEventListener(
+    'touchmove',
+    (e: TouchEvent) => {
+      if (e.touches.length <= 1) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('[data-map-viewport="true"]')) return;
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+
+  document.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('[data-map-viewport="true"]')) return;
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

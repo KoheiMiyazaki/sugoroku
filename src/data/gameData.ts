@@ -2,32 +2,195 @@ import type {
   BoardSquare,
   CharacterCategoryId,
   CharacterItem,
+  ConfigurableSquareType,
   CourseOption,
   GameSettings,
+  ItemDefinition,
+  ItemId,
+  ItemRatios,
   PlayerColorOption,
   QuizDifficulty,
   QuizItem,
+  SquareRatios,
   SquareType,
 } from '../types/game';
 
 /**
  * 【拡張性ハーネス】
- * ゲーム内の可変データ（キャラクター、カラー、コース、マス効果、クイズ、おだい）は
+ * ゲーム内の可変データ（キャラクター、カラー、コース、アイテム、マス効果、クイズ）は
  * すべてこのファイルで一括定義しています。
  * 中身を書き換えるだけで別テーマのすごろく（例：さんすう、えいご、たべもの等）へ変更できます。
  */
+
+export const DEFAULT_ITEM_RATIOS: ItemRatios = {
+  silver_dice: 4,
+  gold_dice: 1,
+  warp_pickaxe: 2,
+  gather_whistle: 1,
+  charm: 2,
+  roadblock: 2,
+  gamble_dice: 3,
+  rocket: 2,
+  reverse_dice: 2,
+  sleep_pillow: 2,
+};
+
+export const DEFAULT_MAX_WARP_TUNNELS = 5;
+
+export const DEFAULT_SQUARE_RATIOS: SquareRatios = {
+  quiz: 4,
+  item: 7,
+  forward: 2,
+  back: 2,
+  bonus_roll: 1,
+  rest: 1,
+  swap: 1,
+  normal: 4,
+};
+
+export const ITEM_LIST: ItemDefinition[] = [
+  {
+    id: 'silver_dice',
+    name: 'シルバーサイコロ',
+    shortName: 'シルバー',
+    description: 'このターンの サイコロの でめの 2ばい すすめるよ！',
+    emoji: '🥈',
+    bg: '#F1F5F9',
+    border: '#64748B',
+    lip: '#334155',
+    text: '#1E293B',
+  },
+  {
+    id: 'gold_dice',
+    name: 'ゴールドサイコロ',
+    shortName: 'ゴールド',
+    description: 'このターンの サイコロの でめの 3ばい すすめるよ！',
+    emoji: '🥇',
+    bg: '#FEF3C7',
+    border: '#D97706',
+    lip: '#92400E',
+    text: '#78350F',
+  },
+  {
+    id: 'warp_pickaxe',
+    name: 'ワープつるはし',
+    shortName: 'つるはし',
+    description: 'コースの はんぶんいじょう さきの マスから すきな マスへ ワープトンネルを つくるよ！',
+    emoji: '⛏️',
+    bg: '#EDE9FE',
+    border: '#7C3AED',
+    lip: '#5B21B6',
+    text: '#4C1D95',
+  },
+  {
+    id: 'gather_whistle',
+    name: 'あつまれホイッスル',
+    shortName: 'ホイッスル',
+    description: 'つかうと まだゴールしてない おともだち ぜんいんが じぶんのマスに あつまるよ！',
+    emoji: '📣',
+    bg: '#FCE7F3',
+    border: '#DB2777',
+    lip: '#9D174D',
+    text: '#831843',
+  },
+  {
+    id: 'charm',
+    name: 'おまもり',
+    shortName: 'おまもり',
+    description: 'もっていると うしろに もどる こうかを 1どだけ じどうで ふせぐよ！（もどる・ワープ・いれかえ など）',
+    emoji: '🧿',
+    bg: '#DCFCE7',
+    border: '#16A34A',
+    lip: '#15803D',
+    text: '#14532D',
+  },
+  {
+    id: 'roadblock',
+    name: '行き止まり',
+    shortName: '行き止まり',
+    description: 'すきなマスに おいて、そこから まえに すすもうとした おともだちを 1どだけ ストップさせるよ！',
+    emoji: '🚧',
+    bg: '#FEF3C7',
+    border: '#EA580C',
+    lip: '#C2410C',
+    text: '#7C2D12',
+  },
+  {
+    id: 'gamble_dice',
+    name: 'ギャンブルサイコロ',
+    shortName: 'ギャンブル',
+    description: 'このターンの サイコロが「1, 1, 1, 6, 6, 6」の どきどきサイコロに なるよ！',
+    emoji: '🎰',
+    bg: '#FFE4E6',
+    border: '#E11D48',
+    lip: '#9F1239',
+    text: '#881337',
+  },
+  {
+    id: 'rocket',
+    name: 'ロケット',
+    shortName: 'ロケット',
+    description: 'はっしゃの つぎの ターンは ひこうちゅう（サイコロおやすみ）で、そのつぎの ターンに 10〜15マスさきへ ちゃくりくするよ！',
+    emoji: '🚀',
+    bg: '#E0F2FE',
+    border: '#0284C7',
+    lip: '#0369A1',
+    text: '#0C4A6E',
+  },
+  {
+    id: 'reverse_dice',
+    name: '逆サイコロ',
+    shortName: '逆サイコロ',
+    description: 'ほかの おともだちを 1にん えらんで、2ターンの あいだ サイコロの でめのぶん ぎゃく（うしろ）に すすませるよ！',
+    emoji: '⏪',
+    bg: '#EEF2FF',
+    border: '#4F46E5',
+    lip: '#312E81',
+    text: '#312E81',
+  },
+  {
+    id: 'sleep_pillow',
+    name: 'おやすみマクラ',
+    shortName: 'マクラ',
+    description: 'ほかの おともだちを 1にん えらんで、2ターンの あいだ おやすみに するよ！',
+    emoji: '🛌',
+    bg: '#F3E8FF',
+    border: '#9333EA',
+    lip: '#6B21A8',
+    text: '#581C87',
+  },
+];
+
+export const SQUARE_RATIO_ITEMS: {
+  id: ConfigurableSquareType;
+  label: string;
+  emoji: string;
+}[] = [
+  { id: 'quiz', label: 'なぞなぞ', emoji: '❓' },
+  { id: 'item', label: 'あいてむ', emoji: '🎁' },
+  { id: 'forward', label: 'すすむ', emoji: '🚀' },
+  { id: 'back', label: 'もどる', emoji: '💧' },
+  { id: 'bonus_roll', label: 'もう1かい', emoji: '⭐' },
+  { id: 'rest', label: 'おやすみ', emoji: '💤' },
+  { id: 'swap', label: 'いれかえ', emoji: '🔄' },
+  { id: 'normal', label: 'なにもなし', emoji: '🍀' },
+];
 
 export const GAME_CONFIG = {
   appTitle: '実況すごろく！',
   minPlayers: 1,
   maxPlayers: 10,
   defaultPlayerCount: 4,
+  maxPlayerNameLength: 5,
   storageKeyPrefix: 'minna_sugoroku_v1_',
   defaultSettings: {
     soundEnabled: true,
     commentaryEnabled: true,
     exactGoal: true,
     courseId: 'standard',
+    itemRatios: { ...DEFAULT_ITEM_RATIOS },
+    squareRatios: { ...DEFAULT_SQUARE_RATIOS },
+    maxWarpTunnels: DEFAULT_MAX_WARP_TUNNELS,
   } as GameSettings,
 };
 
@@ -402,6 +565,24 @@ export const COURSE_OPTIONS: CourseOption[] = [
     mobileCols: 4,
     emoji: '⛰️',
   },
+  {
+    id: 'very_long',
+    name: 'とってもながいコース',
+    subtitle: '60マス・ロングバトル',
+    totalSquares: 60,
+    desktopCols: 10,
+    mobileCols: 5,
+    emoji: '🏰',
+  },
+  {
+    id: 'ultra_long',
+    name: 'ちょうながいコース',
+    subtitle: '72マス・だいレース',
+    totalSquares: 72,
+    desktopCols: 12,
+    mobileCols: 6,
+    emoji: '👑',
+  },
 ];
 
 // イベントマスのテンプレート配列
@@ -412,6 +593,7 @@ export const EVENT_TEMPLATES: {
   rest: Omit<BoardSquare, 'index'>[];
   quiz: Omit<BoardSquare, 'index'>[];
   swap: Omit<BoardSquare, 'index'>[];
+  item: Omit<BoardSquare, 'index'>[];
 } = {
   forward: [
     {
@@ -531,6 +713,14 @@ export const EVENT_TEMPLATES: {
       emoji: '🔄',
     },
   ],
+  item: [
+    {
+      type: 'item',
+      title: 'あいてむ',
+      description: 'べんりな アイテムが 1つ もらえるよ！',
+      emoji: '🎁',
+    },
+  ],
 };
 
 export const QUIZ_DIFFICULTIES: {
@@ -646,6 +836,102 @@ export const QUIZ_LIST: QuizItem[] = [
     answerIndex: 1,
     reward: 1,
   },
+  {
+    id: 'e9',
+    difficulty: 'easy',
+    question: 'ぴょんぴょん はねて、ながい おみみが ある どうぶつは？',
+    choices: ['うさぎ', 'かめ', 'ぞう'],
+    answerIndex: 0,
+    reward: 1,
+  },
+  {
+    id: 'e10',
+    difficulty: 'easy',
+    question: 'ほうちょうで きると なみだが でやすい おやさいは どれ？',
+    choices: ['にんじん', 'たまねぎ', 'トマト'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e11',
+    difficulty: 'easy',
+    question: 'よるに おそらに でて、まるくなったり ほそくなったり するものは？',
+    choices: ['おひさま', 'おつきさま', 'にじ'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e12',
+    difficulty: 'easy',
+    question: '5 ＋ 5 は いくつ？',
+    choices: ['9', '10', '11'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e13',
+    difficulty: 'easy',
+    question: 'しろくて つめたくて、ふゆに おそらから ふってくるものは？',
+    choices: ['ゆき', 'あめ', 'はっぱ'],
+    answerIndex: 0,
+    reward: 1,
+  },
+  {
+    id: 'e14',
+    difficulty: 'easy',
+    question: 'みずの なかで すいすい およぐ いきものは どれ？',
+    choices: ['ライオン', 'さかな', 'すずめ'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e15',
+    difficulty: 'easy',
+    question: 'おくちの なかに はえている、しろくて かたい ものは？',
+    choices: ['つめ', 'は', 'まゆげ'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e16',
+    difficulty: 'easy',
+    question: '「か・き・く・け・？」の つぎの ひらがなは どれ？',
+    choices: ['こ', 'さ', 'た'],
+    answerIndex: 0,
+    reward: 1,
+  },
+  {
+    id: 'e17',
+    difficulty: 'easy',
+    question: 'いいにおいが して、ちょうちょや はちさんが あつまる ものは？',
+    choices: ['いし', 'おはな', 'すな'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e18',
+    difficulty: 'easy',
+    question: 'とまるときは あか、すすむときは あおになる みちの うえの ものは？',
+    choices: ['でんしゃ', 'しんごうき', 'じてんしゃ'],
+    answerIndex: 1,
+    reward: 1,
+  },
+  {
+    id: 'e19',
+    difficulty: 'easy',
+    question: 'パンダの からだの いろは、なにいろと なにいろ？',
+    choices: ['しろと くろ', 'あかと あお', 'きいろと みどり'],
+    answerIndex: 0,
+    reward: 1,
+  },
+  {
+    id: 'e20',
+    difficulty: 'easy',
+    question: '7 － 3 は いくつ？',
+    choices: ['3', '4', '5'],
+    answerIndex: 1,
+    reward: 1,
+  },
 
   // ふつう（せいかいで +2マス）
   {
@@ -712,6 +998,102 @@ export const QUIZ_LIST: QuizItem[] = [
     answerIndex: 2,
     reward: 2,
   },
+  {
+    id: 'n9',
+    difficulty: 'normal',
+    question: '「あお」と「きいろ」を まぜると なにいろに なるかな？',
+    choices: ['オレンジ', 'むらさき', 'みどり'],
+    answerIndex: 2,
+    reward: 2,
+  },
+  {
+    id: 'n10',
+    difficulty: 'normal',
+    question: 'せなかが おおきな こうらで まもられていて、あるくのが ゆっくりな いきものは？',
+    choices: ['カメ', 'チーター', 'ウサギ'],
+    answerIndex: 0,
+    reward: 2,
+  },
+  {
+    id: 'n11',
+    difficulty: 'normal',
+    question: 'カメは カメでも、しゃしんを とる カメは どれ？',
+    choices: ['ウミガメ', 'カメラ', 'リクガメ'],
+    answerIndex: 1,
+    reward: 2,
+  },
+  {
+    id: 'n12',
+    difficulty: 'normal',
+    question: 'おおそらを とべる ことで ゆうめいな よくりゅう（きょうりゅうの なかま）は？',
+    choices: ['プテラノドン', 'ステゴサウルス', 'アンキロサウルス'],
+    answerIndex: 0,
+    reward: 2,
+  },
+  {
+    id: 'n13',
+    difficulty: 'normal',
+    question: '1ねんは ぜんぶで なんかげつ あるかな？',
+    choices: ['10かげつ', '12かげつ', '15かげつ'],
+    answerIndex: 1,
+    reward: 2,
+  },
+  {
+    id: 'n14',
+    difficulty: 'normal',
+    question: 'いちご・トマト・さくらんぼ。この 3つに おなじ ところは どれ？',
+    choices: ['あかい いろ', 'うみの いきもの', 'しかくい かたち'],
+    answerIndex: 0,
+    reward: 2,
+  },
+  {
+    id: 'n15',
+    difficulty: 'normal',
+    question: '10 － 6 は いくつ？',
+    choices: ['3', '4', '5'],
+    answerIndex: 1,
+    reward: 2,
+  },
+  {
+    id: 'n16',
+    difficulty: 'normal',
+    question: 'うれしいときや かなしいときに、めの なかから でてくる ものは？',
+    choices: ['よだれ', 'あせ', 'なみだ'],
+    answerIndex: 2,
+    reward: 2,
+  },
+  {
+    id: 'n17',
+    difficulty: 'normal',
+    question: 'よぞらの とおくの おほしさまを おおきく みる どうぐは どれ？',
+    choices: ['ぼうえんきょう', 'はさみ', 'じょうぎ'],
+    answerIndex: 0,
+    reward: 2,
+  },
+  {
+    id: 'n18',
+    difficulty: 'normal',
+    question: '「あか」と「あお」を まぜると なにいろに なるかな？',
+    choices: ['みどり', 'むらさき', 'きいろ'],
+    answerIndex: 1,
+    reward: 2,
+  },
+  {
+    id: 'n19',
+    difficulty: 'normal',
+    question: 'はるに ピンクや しろの はなが さいて、「おはなみ」を する きは？',
+    choices: ['さくら', 'まつ', 'もみじ'],
+    answerIndex: 0,
+    reward: 2,
+  },
+  {
+    id: 'n20',
+    difficulty: 'normal',
+    question: 'こうばんや パトカーで おしごとを して、まちの あんぜんを まもってくれる ひとは？',
+    choices: ['けいさつかん', 'コックさん', 'はなやさん'],
+    answerIndex: 0,
+    reward: 2,
+  },
 
   // むずかしい（せいかいで +4マス！）
   {
@@ -775,6 +1157,102 @@ export const QUIZ_LIST: QuizItem[] = [
     difficulty: 'hard',
     question: 'せかいで いちばん おおきな どうぶつは、りくと うみの どっちに すんでいる？',
     choices: ['りく（アフリカゾウ）', 'うみ（シロナガスクジラ）', 'そら（ワシ）'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h9',
+    difficulty: 'hard',
+    question: '1ねんの なかで、いちばん ひるまが ながい ころは どの きせつ？',
+    choices: ['はる', 'なつ', 'ふゆ'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h10',
+    difficulty: 'hard',
+    question: '9 ＋ 8 は いくつ？',
+    choices: ['16', '17', '18'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h11',
+    difficulty: 'hard',
+    question: 'うみの いきものの イカ。あし（うで）は ぜんぶで なんぼん？',
+    choices: ['6ぽん', '8ほん', '10ぽん'],
+    answerIndex: 2,
+    reward: 4,
+  },
+  {
+    id: 'h12',
+    difficulty: 'hard',
+    question: 'つぎの なかで、あしの かずが いちばん おおい いきものは どれ？',
+    choices: ['アリ（6ぽん）', 'クモ（8ほん）', 'イヌ（4ほん）'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h13',
+    difficulty: 'hard',
+    question: '1かげつが 28にち（うるうどしは 29にち）しか ない つきは なんがつ？',
+    choices: ['1がつ', '2がつ', '4がつ'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h14',
+    difficulty: 'hard',
+    question: 'とりは とりでも、そらを とべずに とっても はやく はしる とりは どれ？',
+    choices: ['すずめ', 'ダチョウ', 'つばめ'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h15',
+    difficulty: 'hard',
+    question: 'うえから よんでも したから よんでも おなじ、3もじの たべものは どれ？',
+    choices: ['トマト', 'プリン', 'カレー'],
+    answerIndex: 0,
+    reward: 4,
+  },
+  {
+    id: 'h16',
+    difficulty: 'hard',
+    question: '6 × 2（6が 2つぶん）は いくつ？',
+    choices: ['10', '12', '14'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h17',
+    difficulty: 'hard',
+    question: '1じかんは 60ぷん。では、2じかんは なんぷん？',
+    choices: ['100ぷん', '120ぷん', '140ぷん'],
+    answerIndex: 1,
+    reward: 4,
+  },
+  {
+    id: 'h18',
+    difficulty: 'hard',
+    question: 'ゾウの ながい はなで できることは どれ？',
+    choices: ['おみずを すうこと', 'そらを とぶこと', 'こおりを つくること'],
+    answerIndex: 0,
+    reward: 4,
+  },
+  {
+    id: 'h19',
+    difficulty: 'hard',
+    question: 'ちきゅうから みて、いちばん ちかくに ある てんたい（ほしの なかま）は どれ？',
+    choices: ['つき', 'たいよう', 'かせい'],
+    answerIndex: 0,
+    reward: 4,
+  },
+  {
+    id: 'h20',
+    difficulty: 'hard',
+    question: '15 － 8 は いくつ？',
+    choices: ['6', '7', '8'],
     answerIndex: 1,
     reward: 4,
   },
@@ -847,6 +1325,13 @@ export const SQUARE_VISUAL_MAP: Record<
     text: '#4C1D95',
     shortLabel: 'いれかえ',
   },
+  item: {
+    bg: '#FCE7F3',
+    border: '#F472B6',
+    lip: '#BE185D',
+    text: '#831843',
+    shortLabel: 'あいてむ',
+  },
 };
 
 export function getCharacterById(id: string): CharacterItem {
@@ -861,39 +1346,107 @@ export function getCourseById(id: CourseOption['id']): CourseOption {
   return COURSE_OPTIONS.find((c) => c.id === id) ?? COURSE_OPTIONS[1];
 }
 
+export function getItemById(id: ItemId): ItemDefinition {
+  return ITEM_LIST.find((item) => item.id === id) ?? ITEM_LIST[0];
+}
+
+/** 出現比率に基づいてアイテムをランダム抽選 */
+export function pickRandomItemId(ratios: ItemRatios = DEFAULT_ITEM_RATIOS): ItemId {
+  const entries = ITEM_LIST.map((item) => ({
+    id: item.id,
+    weight: Math.max(0, Number(ratios[item.id] ?? 0)),
+  })).filter((e) => e.weight > 0);
+
+  if (entries.length === 0) {
+    return 'silver_dice';
+  }
+
+  const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0);
+  let roll = Math.random() * totalWeight;
+  for (const entry of entries) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry.id;
+  }
+  return entries[entries.length - 1].id;
+}
+
+/** 出現比率に基づいてマス種別を抽選 */
+function buildWeightedSquareDeck(
+  count: number,
+  ratios: SquareRatios
+): ConfigurableSquareType[] {
+  const safeRatios: SquareRatios = {
+    quiz: Math.max(0, Number(ratios.quiz ?? 0)),
+    item: Math.max(0, Number(ratios.item ?? 0)),
+    forward: Math.max(0, Number(ratios.forward ?? 0)),
+    back: Math.max(0, Number(ratios.back ?? 0)),
+    bonus_roll: Math.max(0, Number(ratios.bonus_roll ?? 0)),
+    rest: Math.max(0, Number(ratios.rest ?? 0)),
+    swap: Math.max(0, Number(ratios.swap ?? 0)),
+    normal: Math.max(0, Number(ratios.normal ?? 0)),
+  };
+
+  const keys = Object.keys(safeRatios) as ConfigurableSquareType[];
+  const totalWeight = keys.reduce((sum, k) => sum + safeRatios[k], 0);
+  if (totalWeight <= 0) {
+    return Array.from({ length: count }, () => 'normal');
+  }
+
+  // 最大剰余法で設定比率にぴったり近づけつつシャッフルして均等配置
+  const exactCounts = keys.map((key) => {
+    const exact = (safeRatios[key] / totalWeight) * count;
+    const base = Math.floor(exact);
+    return { key, base, rem: exact - base };
+  });
+
+  let assigned = exactCounts.reduce((sum, e) => sum + e.base, 0);
+  const byRemainder = [...exactCounts].sort((a, b) => b.rem - a.rem);
+  for (let i = 0; i < count - assigned; i++) {
+    byRemainder[i % byRemainder.length].base += 1;
+  }
+
+  const deck: ConfigurableSquareType[] = [];
+  exactCounts.forEach((e) => {
+    for (let j = 0; j < e.base; j++) {
+      deck.push(e.key);
+    }
+  });
+
+  // Fisher-Yates shuffle
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+
+  // 同じイベントマスがなるべく連続しないように軽く調整
+  for (let i = 1; i < deck.length - 1; i++) {
+    if (deck[i] === deck[i - 1] && deck[i] !== 'normal') {
+      const swapIdx = deck.findIndex((t, idx) => idx > i && t !== deck[i - 1]);
+      if (swapIdx !== -1) {
+        [deck[i], deck[swapIdx]] = [deck[swapIdx], deck[i]];
+      }
+    }
+  }
+
+  return deck;
+}
+
 /**
- * コースの長さに応じたバランスの良いすごろく盤面を生成する
+ * コースの長さと設定された出現比率に応じたすごろく盤面を生成する
  */
-export function generateBoard(courseId: CourseOption['id']): BoardSquare[] {
+export function generateBoard(
+  courseId: CourseOption['id'],
+  squareRatios: SquareRatios = DEFAULT_SQUARE_RATIOS
+): BoardSquare[] {
   const course = getCourseById(courseId);
   const total = course.totalSquares;
   const squares: BoardSquare[] = [];
 
-  // イベント配置パターン（おだいを廃止し、なぞなぞを多めに楽しく配置）
-  const typeCycle: SquareType[] = [
-    'normal',
-    'forward',
-    'quiz',
-    'normal',
-    'back',
-    'quiz',
-    'normal',
-    'bonus_roll',
-    'forward',
-    'normal',
-    'quiz',
-    'rest',
-    'normal',
-    'swap',
-    'quiz',
-    'forward',
-    'normal',
-    'back',
-    'quiz',
-    'normal',
-  ];
+  const middleCount = Math.max(0, total - 4); // start(0), 1, total-2, goal(total-1)
+  const deck = buildWeightedSquareDeck(middleCount, squareRatios);
+  let deckCursor = 0;
 
-  // シャッフル用カウンター
+  // テンプレート循環用カウンター
   const cursors: Record<string, number> = {
     forward: 0,
     back: 0,
@@ -901,6 +1454,7 @@ export function generateBoard(courseId: CourseOption['id']): BoardSquare[] {
     rest: 0,
     quiz: 0,
     swap: 0,
+    item: 0,
   };
 
   for (let i = 0; i < total; i++) {
@@ -938,22 +1492,31 @@ export function generateBoard(courseId: CourseOption['id']): BoardSquare[] {
       continue;
     }
 
-    // ゴール直前(total - 2)はおやすみ・もどるを避けてワクワク演出
+    // ゴール直前(total - 2)はおやすみ・もどるを避ける
     if (i === total - 2) {
-      squares.push({
-        index: i,
-        type: 'bonus_roll',
-        title: 'もうすぐゴール！',
-        description: 'ゴールは めのまえ！もう1かい サイコロをふろう。',
-        emoji: '🎉',
-      });
+      if ((squareRatios.bonus_roll ?? 0) > 0) {
+        squares.push({
+          index: i,
+          type: 'bonus_roll',
+          title: 'もうすぐゴール！',
+          description: 'ゴールは めのまえ！もう1かい サイコロをふろう。',
+          emoji: '🎉',
+        });
+      } else {
+        squares.push({
+          index: i,
+          type: 'normal',
+          title: 'もうすぐゴール！',
+          description: 'ゴールは めのまえ！ピッタリ ねらおう。',
+          emoji: '✨',
+        });
+      }
       continue;
     }
 
-    // マス番号にゆらぎを加えつつバランス良くイベントを配置
-    const pickedType = typeCycle[(i + Math.floor(Math.random() * 2)) % typeCycle.length];
+    const pickedType = deck[deckCursor++] ?? 'normal';
 
-    if (pickedType === 'normal' || pickedType === 'start' || pickedType === 'goal') {
+    if (pickedType === 'normal') {
       squares.push({
         index: i,
         type: 'normal',

@@ -48,6 +48,52 @@ export type CommentaryCategory =
   | 'goalOther'
   | 'result';
 
+/**
+ * 実況音声の画面遷移待機レベル（先勝ち完全排他制御）
+ *
+ * 先に再生された音声が鳴り終わるまで、次に再生対象になった音声は
+ * 優先度に関わらず割り込み・予約をせずスキップします。
+ * - 'critical': 再生を開始できた場合、完了まで画面遷移（ターン切替・結果画面等）を待機する。
+ * - 'lock' / 'skip': 再生を開始できた場合でも画面遷移を待機しない（再生中の他音声ブロックは共通）。
+ */
+export type CommentaryPriority = 'critical' | 'lock' | 'skip';
+
+export const COMMENTARY_PRIORITY: Record<CommentaryCategory, CommentaryPriority> = {
+  // 高優先度：再生完了まで画面遷移を待つもの
+  gameStart: 'critical',
+  turnStart: 'critical',
+  restSkip: 'critical',
+  swapDone: 'critical',
+  bounceBack: 'critical',
+  leadChange: 'critical',
+  goalFirst: 'critical',
+  goalOther: 'critical',
+  result: 'critical',
+
+  // 中優先度：画面遷移はOKだが、再生完了まで他の音声をブロックするもの
+  diceHigh: 'lock',
+  diceMid: 'lock',
+  diceLow: 'lock',
+  forward: 'lock',
+  back: 'lock',
+  bonusRoll: 'lock',
+  rest: 'lock',
+  swapPick: 'lock',
+  quizCorrectEasy: 'lock',
+  quizCorrectNormal: 'lock',
+  quizCorrectHard: 'lock',
+  quizWrong: 'lock',
+  nearGoal: 'lock',
+
+  // 低優先度：他の音声と被るタイミングなら再生をあきらめるもの
+  diceRoll: 'skip',
+  normalSquare: 'skip',
+  quizAppear: 'skip',
+  quizPickEasy: 'skip',
+  quizPickNormal: 'skip',
+  quizPickHard: 'skip',
+};
+
 /** 音声オン切り替え時のサンプル再生に使う代表クリップ */
 export const COMMENTARY_SAMPLE_AUDIO = './audio/opening_01.mp3';
 

@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
+  SlidersHorizontal,
   Trophy,
   Volume2,
   VolumeX,
@@ -28,6 +29,7 @@ import type {
 } from '../types/game';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterPickerModal } from './CharacterPickerModal';
+import { MoreSettingsModal } from './MoreSettingsModal';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SetupScreenProps {
@@ -63,12 +65,13 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
 }) => {
   const [editingPlayerIndex, setEditingPlayerIndex] = useState<number | null>(null);
   const [showRecords, setShowRecords] = useState(false);
+  const [showMoreSettings, setShowMoreSettings] = useState(false);
 
   const usedCharacterIds = useMemo(() => {
     const map = new Map<string, string>();
     players.forEach((p, idx) => {
       if (editingPlayerIndex === idx) return;
-      map.set(p.characterId, p.name.trim() || `プレイヤー${idx + 1}`);
+      map.set(p.characterId, p.name.trim() || `P${idx + 1}`);
     });
     return map;
   }, [players, editingPlayerIndex]);
@@ -237,7 +240,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             {/* Course Selector */}
             <div className="lg:col-span-5 space-y-2">
               <p className="text-xs font-extrabold text-[#5C6154]">コースの ながさ</p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                 {COURSE_OPTIONS.map((course) => {
                   const active = settings.courseId === course.id;
                   return (
@@ -245,7 +248,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       key={course.id}
                       type="button"
                       onClick={() => onUpdateSettings({ courseId: course.id })}
-                      className={`px-2 py-2.5 rounded-2xl border-2 text-center transition-all ${
+                      className={`px-1.5 py-2.5 rounded-2xl border-2 text-center transition-all ${
                         active
                           ? 'bg-[#FFF8DE] border-[#F59E0B] shadow-[0_3px_0_#D97706] text-[#78350F]'
                           : 'bg-white border-[#DFE5D2] text-[#5C6154] hover:bg-[#F8FAF3]'
@@ -254,7 +257,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       <div className="text-lg leading-none" aria-hidden="true">
                         {course.emoji}
                       </div>
-                      <div className="mt-1 text-xs sm:text-sm font-extrabold whitespace-nowrap">
+                      <div className="mt-1 text-xs font-extrabold whitespace-nowrap">
                         {course.totalSquares}マス
                       </div>
                     </button>
@@ -265,15 +268,25 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
 
             {/* Quick Options */}
             <div className="lg:col-span-3 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={onRandomizeAll}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#E0F2FE] hover:bg-[#BAE6FD] border-2 border-[#38BDF8] shadow-[0_3px_0_#0284C7] text-[#0C4A6E] text-sm font-extrabold whitespace-nowrap active:translate-y-0.5 transition-all"
-              >
-                <Shuffle className="w-4 h-4 shrink-0" />
-                <span>おまかせセット</span>
-              </button>
-              <div className="w-full px-3 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] text-center text-xs font-extrabold text-[#78350F] whitespace-nowrap">
+              <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={onRandomizeAll}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#E0F2FE] hover:bg-[#BAE6FD] border-2 border-[#38BDF8] shadow-[0_3px_0_#0284C7] text-[#0C4A6E] text-xs sm:text-sm font-extrabold whitespace-nowrap active:translate-y-0.5 transition-all"
+                >
+                  <Shuffle className="w-4 h-4 shrink-0" />
+                  <span>おまかせセット</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreSettings(true)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#FEF3C7] hover:bg-[#FDE68A] border-2 border-[#F59E0B] shadow-[0_3px_0_#D97706] text-[#78350F] text-xs sm:text-sm font-extrabold whitespace-nowrap active:translate-y-0.5 transition-all"
+                >
+                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                  <span>いろんな設定</span>
+                </button>
+              </div>
+              <div className="w-full px-3 py-1.5 rounded-xl bg-white/80 border border-[#D5DEC6] text-center text-[11px] sm:text-xs font-extrabold text-[#5C6154] whitespace-nowrap">
                 ゴールは ピッタリ！（こえたら折り返し）
               </div>
             </div>
@@ -335,24 +348,31 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-extrabold text-[#3F4636] whitespace-nowrap">
-                          {index + 1}ばんめ · {color.symbol} {color.name}
+                          {index + 1}ばんめ · {color.name}
                         </span>
                         <span className="text-xs font-bold text-[#5C6154] truncate">
                           {activeCategoryLabel(char.id)} / {char.name}
                         </span>
                       </div>
 
-                      <input
-                        type="text"
-                        value={player.name}
-                        maxLength={12}
-                        placeholder={`プレイヤー${index + 1}`}
-                        onChange={(e) =>
-                          onUpdatePlayer(index, { name: e.target.value })
-                        }
-                        aria-label={`${index + 1}ばんめのなまえ`}
-                        className="w-full h-11 px-3.5 rounded-xl bg-white border-2 border-black/15 text-base font-extrabold text-[#2A2B25] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2A2B25]"
-                      />
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={player.name}
+                          maxLength={GAME_CONFIG.maxPlayerNameLength}
+                          placeholder={`P${index + 1}`}
+                          onChange={(e) =>
+                            onUpdatePlayer(index, {
+                              name: e.target.value.slice(0, GAME_CONFIG.maxPlayerNameLength),
+                            })
+                          }
+                          aria-label={`${index + 1}ばんめのなまえ（さいだい5もじ）`}
+                          className="w-full h-11 pl-3.5 pr-12 rounded-xl bg-white border-2 border-black/15 text-base font-extrabold text-[#2A2B25] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2A2B25]"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-num text-[11px] font-bold text-[#8A9080]">
+                          {player.name.length}/{GAME_CONFIG.maxPlayerNameLength}
+                        </span>
+                      </div>
 
                       {/* Color Swatch Selector (10 distinct colors) */}
                       <div className="pt-0.5">
@@ -375,7 +395,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                                     ? `${swatch.name}（${ownerIdx + 1}ばんめといれかえ）`
                                     : swatch.name
                                 }
-                                aria-label={`${swatch.name}（${swatch.symbolName}）`}
+                                aria-label={swatch.name}
                                 className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-extrabold transition-transform ${
                                   isActive
                                     ? 'scale-110 ring-[3px] ring-[#2A2B25] ring-offset-1'
@@ -388,7 +408,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                                   color: swatch.textOnHex,
                                 }}
                               >
-                                {isActive ? swatch.symbol : ''}
+                                {isActive ? '✓' : ''}
                               </button>
                             );
                           })}
@@ -526,6 +546,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {/* More Settings Modal */}
+      {showMoreSettings && (
+        <MoreSettingsModal
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          onClose={() => setShowMoreSettings(false)}
+        />
       )}
     </div>
   );
