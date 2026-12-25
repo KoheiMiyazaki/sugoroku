@@ -9,6 +9,8 @@ interface Dice3DProps {
   rotation?: { x: number; y: number; z?: number };
   transitionDurationMs?: number;
   isGamble?: boolean;
+  isMaster?: boolean;
+  isStar?: boolean;
 }
 
 const PIP_LAYOUTS: Record<number, [number, number][]> = {
@@ -89,14 +91,30 @@ export const Dice3DCube: React.FC<{
   rotation?: { x: number; y: number; z?: number };
   transitionDurationMs?: number;
   isGamble?: boolean;
-}> = ({ value, size, rotation, transitionDurationMs = 420, isGamble = false }) => {
+  isMaster?: boolean;
+  isStar?: boolean;
+}> = ({
+  value,
+  size,
+  rotation,
+  transitionDurationMs = 420,
+  isGamble = false,
+  isMaster = false,
+  isStar = false,
+}) => {
   const safeVal = Math.min(6, Math.max(1, value));
   const half = size / 2;
   const baseRot = FACE_ROTATIONS[safeVal];
   const rx = rotation ? rotation.x : baseRot.x - 14;
   const ry = rotation ? rotation.y : baseRot.y + 18;
   const rz = rotation?.z ?? 0;
-  const faceClass = isGamble ? 'dice-face dice-face-gamble' : 'dice-face';
+  const faceClass = isMaster
+    ? 'dice-face dice-face-master'
+    : isStar
+    ? 'dice-face dice-face-star'
+    : isGamble
+    ? 'dice-face dice-face-gamble'
+    : 'dice-face';
   const f = (n: number) => (isGamble ? (n <= 3 ? 1 : 6) : n);
 
   return (
@@ -162,6 +180,8 @@ export const Dice3D: React.FC<Dice3DProps> = ({
   disabled = false,
   size = 76,
   isGamble = false,
+  isMaster = false,
+  isStar = false,
 }) => {
   const safeVal = Math.min(6, Math.max(1, value));
   const displayVal = isGamble ? (safeVal <= 3 ? 1 : 6) : safeVal;
@@ -190,6 +210,8 @@ export const Dice3D: React.FC<Dice3DProps> = ({
           rotation={{ x: rot.x - 16, y: rot.y + 20, z: 0 }}
           transitionDurationMs={360}
           isGamble={isGamble}
+          isMaster={isMaster}
+          isStar={isStar}
         />
       </div>
     </button>

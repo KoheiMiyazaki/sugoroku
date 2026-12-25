@@ -4,7 +4,7 @@ import { getCharacterById, getColorById } from '../data/gameData';
 import type { PlayerState } from '../types/game';
 import { CharacterAvatar } from './CharacterAvatar';
 
-export type TargetItemMode = 'reverse_dice' | 'sleep_pillow';
+export type TargetItemMode = 'reverse_dice' | 'sleep_pillow' | 'bomb';
 
 interface TargetPlayerModalProps {
   mode: TargetItemMode;
@@ -53,6 +53,18 @@ const MODE_THEME: Record<
     btnBorder: '#A855F7',
     btnLip: '#6B21A8',
     btnText: '#581C87',
+  },
+  bomb: {
+    emoji: '💣',
+    title: 'バクダンを わたす！',
+    subtitle: '2〜4ターンごに ばくはつ！（まわり3マスも まきこむよ！）だれに わたす？',
+    headerBg: '#FEE2E2',
+    border: '#DC2626',
+    text: '#7F1D1D',
+    btnBg: '#FFFFFF',
+    btnBorder: '#EF4444',
+    btnLip: '#991B1B',
+    btnText: '#7F1D1D',
   },
 };
 
@@ -164,6 +176,16 @@ export const TargetPlayerModal: React.FC<TargetPlayerModalProps> = ({
                         {target.activeRocket && (
                           <span className="text-sky-700 font-extrabold">
                             🚀ひこうちゅう
+                          </span>
+                        )}
+                        {(target.activeBombs?.length ?? 0) > 0 && (
+                          <span className="text-red-700 font-extrabold">
+                            💣あと{Math.min(...(target.activeBombs ?? []).map((b) => b.turnsLeft))}
+                          </span>
+                        )}
+                        {target.masterDicePending && (
+                          <span className="text-cyan-700 font-extrabold">
+                            💎マスター
                           </span>
                         )}
                       </p>

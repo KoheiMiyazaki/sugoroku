@@ -11,9 +11,11 @@ interface DiceRollOverlayProps {
   player: PlayerState;
   landed: boolean;
   goalIndex?: number;
-  multiplier?: 1 | 2 | 3;
+  multiplier?: number;
   isGamble?: boolean;
   isReverse?: boolean;
+  isStar?: boolean;
+  isMaster?: boolean;
 }
 
 /**
@@ -29,6 +31,8 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
   multiplier = 1,
   isGamble = false,
   isReverse = false,
+  isStar = false,
+  isMaster = false,
 }) => {
   const color = getColorById(player.colorId);
   const char = getCharacterById(player.characterId);
@@ -62,13 +66,14 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
 
   if (!visible) return null;
 
-  const totalSteps = targetValue * multiplier;
+  const starBonus = isStar ? 10 : 0;
+  const totalSteps = targetValue * multiplier + starBonus;
   const isExactGoal =
     !isReverse && goalIndex !== undefined && player.position + totalSteps === goalIndex;
   const overshoot =
     !isReverse && goalIndex !== undefined ? player.position + totalSteps - goalIndex : 0;
   const willBounce = !isReverse && goalIndex !== undefined && overshoot > 0;
-  const isHighRoll = !isReverse && (targetValue >= 5 || multiplier > 1);
+  const isHighRoll = !isReverse && (targetValue >= 5 || multiplier > 1 || isStar || isMaster);
 
   return (
     <div
@@ -84,6 +89,10 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
           borderColor:
             landed && isExactGoal
               ? '#E11D48'
+              : isStar
+              ? '#C026D3'
+              : isMaster
+              ? '#0891B2'
               : landed && isHighRoll
               ? '#D97706'
               : '#7B5E44',
@@ -109,6 +118,16 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
         {/* Player header */}
         <div className="relative z-10 flex flex-col items-center gap-1.5">
           <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {isStar && (
+              <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-gradient-to-r from-yellow-100 via-pink-100 to-sky-100 border-fuchsia-500 text-purple-900">
+                🌟 スターむてきモード！（＋10マス）
+              </span>
+            )}
+            {isMaster && (
+              <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-gradient-to-r from-yellow-100 via-cyan-100 to-amber-100 border-cyan-600 text-cyan-950">
+                💎 伝説のマスターサイコロ！（5ばい！）
+              </span>
+            )}
             {isReverse && (
               <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-indigo-100 border-indigo-500 text-indigo-900">
                 ⏪ 逆サイコロ！うしろへ もどる！
@@ -119,7 +138,7 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
                 🎰 1・1・1・6・6・6！
               </span>
             )}
-            {multiplier > 1 && (
+            {!isMaster && multiplier > 1 && (
               <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-amber-100 border-amber-500 text-amber-900">
                 {multiplier === 3 ? '🥇 3ばいサイコロ！' : '🥈 2ばいサイコロ！'}
               </span>
@@ -162,6 +181,8 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
               rotation={rotation}
               transitionDurationMs={1020}
               isGamble={isGamble}
+              isMaster={isMaster}
+              isStar={isStar}
             />
           </div>
         </div>
@@ -177,10 +198,11 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
                 >
                   {targetValue}
                 </span>
-                {multiplier > 1 ? (
+                {multiplier > 1 || isStar ? (
                   <>
                     <span className="font-num text-lg sm:text-xl text-amber-700 mx-1">
-                      × {multiplier} ＝ {totalSteps}
+                      {multiplier > 1 ? `× ${multiplier}` : ''}
+                      {isStar ? ' ＋ 10' : ''} ＝ {totalSteps}
                     </span>
                     <span className="text-base sm:text-lg">
                       {isReverse ? 'マス もどる！' : 'マス！'}

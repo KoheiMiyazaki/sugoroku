@@ -315,6 +315,42 @@ export const EventModal: React.FC<EventModalProps> = ({
                 </div>
               );
             })()
+          ) : event.square.type === 'master_dice' ? (
+            /* MASTER DICE GET EVENT */
+            <div className="text-center space-y-4">
+              <div className="relative overflow-hidden rounded-3xl p-5 border-[3px] border-[#0891B2] square-master-dice shadow-[0_6px_0_#0E7490] space-y-2.5 animate-modal-pop">
+                <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                  <span className="absolute left-4 top-3 text-lg animate-float-sparkle">✨</span>
+                  <span
+                    className="absolute right-4 top-4 text-lg animate-float-sparkle"
+                    style={{ animationDelay: '0.2s' }}
+                  >
+                    ⭐
+                  </span>
+                </div>
+                <div className="relative text-6xl leading-none animate-fx-emoji-pop" aria-hidden="true">
+                  💎
+                </div>
+                <div className="relative inline-block px-3 py-0.5 rounded-full bg-white/90 border border-cyan-500 text-xs font-extrabold text-cyan-800">
+                  でんせつの マス！
+                </div>
+                <h3 className="relative text-xl sm:text-2xl font-extrabold text-[#164E63] leading-tight">
+                  マスターさいころ ゲット！
+                </h3>
+                <p className="relative text-xs sm:text-sm font-bold text-[#155E75] leading-relaxed">
+                  うけとるために <strong>1ターン おやすみ</strong> に なるよ！
+                  <br />
+                  でも つぎの ターンは <strong>でめの 5ばい</strong> すすめるぞ！
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onConfirmEvent}
+                className="w-full py-3.5 rounded-2xl toy-btn-primary text-base font-extrabold"
+              >
+                うけとる！（1回おやすみ）
+              </button>
+            </div>
           ) : (
             /* STANDARD FORWARD / BACK / BONUS ROLL / REST */
             <div className="text-center space-y-5">

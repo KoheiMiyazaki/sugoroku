@@ -87,6 +87,8 @@ export function loadActiveGame(): SavedGameState | null {
         typeof p.reverseDiceTurns === 'number' && Number.isFinite(p.reverseDiceTurns)
           ? Math.max(0, Math.round(p.reverseDiceTurns))
           : 0,
+      activeBombs: Array.isArray(p.activeBombs) ? p.activeBombs : [],
+      masterDicePending: Boolean(p.masterDicePending),
     })),
     settings: {
       ...GAME_CONFIG.defaultSettings,

@@ -33,6 +33,8 @@ export const DEFAULT_ITEM_RATIOS: ItemRatios = {
   rocket: 2,
   reverse_dice: 2,
   sleep_pillow: 2,
+  star: 2,
+  bomb: 2,
 };
 
 export const DEFAULT_MAX_WARP_TUNNELS = 5;
@@ -45,6 +47,7 @@ export const DEFAULT_SQUARE_RATIOS: SquareRatios = {
   bonus_roll: 1,
   rest: 1,
   swap: 1,
+  master_dice: 1,
   normal: 4,
 };
 
@@ -159,6 +162,28 @@ export const ITEM_LIST: ItemDefinition[] = [
     lip: '#6B21A8',
     text: '#581C87',
   },
+  {
+    id: 'star',
+    name: 'スター',
+    shortName: 'スター',
+    description: 'サイコロの でめに ＋10マス！にじいろの むてきモードで すれちがった おともだちを 3マス はじきとばすよ！',
+    emoji: '🌟',
+    bg: '#FEF9C3',
+    border: '#EC4899',
+    lip: '#7C3AED',
+    text: '#701A75',
+  },
+  {
+    id: 'bomb',
+    name: 'バクダン',
+    shortName: 'バクダン',
+    description: 'ほかの おともだちを 1にん えらんで わたすよ！2〜4ターンごに ばくはつして、3マスいないの ひとを 3〜8マス うしろへ！',
+    emoji: '💣',
+    bg: '#FEE2E2',
+    border: '#DC2626',
+    lip: '#991B1B',
+    text: '#7F1D1D',
+  },
 ];
 
 export const SQUARE_RATIO_ITEMS: {
@@ -173,6 +198,7 @@ export const SQUARE_RATIO_ITEMS: {
   { id: 'bonus_roll', label: 'もう1かい', emoji: '⭐' },
   { id: 'rest', label: 'おやすみ', emoji: '💤' },
   { id: 'swap', label: 'いれかえ', emoji: '🔄' },
+  { id: 'master_dice', label: 'マスター', emoji: '💎' },
   { id: 'normal', label: 'なにもなし', emoji: '🍀' },
 ];
 
@@ -594,6 +620,7 @@ export const EVENT_TEMPLATES: {
   quiz: Omit<BoardSquare, 'index'>[];
   swap: Omit<BoardSquare, 'index'>[];
   item: Omit<BoardSquare, 'index'>[];
+  master_dice: Omit<BoardSquare, 'index'>[];
 } = {
   forward: [
     {
@@ -719,6 +746,14 @@ export const EVENT_TEMPLATES: {
       title: 'あいてむ',
       description: 'べんりな アイテムが 1つ もらえるよ！',
       emoji: '🎁',
+    },
+  ],
+  master_dice: [
+    {
+      type: 'master_dice',
+      title: 'マスターさいころゲット',
+      description: '1ターン おやすみで 伝説のマスターさいころを うけとるよ！つぎの ターンは でめの 5ばい すすめる！',
+      emoji: '💎',
     },
   ],
 };
@@ -1332,6 +1367,13 @@ export const SQUARE_VISUAL_MAP: Record<
     text: '#831843',
     shortLabel: 'あいてむ',
   },
+  master_dice: {
+    bg: '#FEF9C3',
+    border: '#0891B2',
+    lip: '#0E7490',
+    text: '#164E63',
+    shortLabel: 'マスター',
+  },
 };
 
 export function getCharacterById(id: string): CharacterItem {
@@ -1383,6 +1425,7 @@ function buildWeightedSquareDeck(
     bonus_roll: Math.max(0, Number(ratios.bonus_roll ?? 0)),
     rest: Math.max(0, Number(ratios.rest ?? 0)),
     swap: Math.max(0, Number(ratios.swap ?? 0)),
+    master_dice: Math.max(0, Number(ratios.master_dice ?? 0)),
     normal: Math.max(0, Number(ratios.normal ?? 0)),
   };
 
@@ -1455,6 +1498,7 @@ export function generateBoard(
     quiz: 0,
     swap: 0,
     item: 0,
+    master_dice: 0,
   };
 
   for (let i = 0; i < total; i++) {

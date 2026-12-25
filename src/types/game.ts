@@ -31,7 +31,8 @@ export type SquareType =
   | 'rest'
   | 'quiz'
   | 'swap'
-  | 'item';
+  | 'item'
+  | 'master_dice';
 
 export type ItemId =
   | 'silver_dice'
@@ -43,7 +44,9 @@ export type ItemId =
   | 'gamble_dice'
   | 'rocket'
   | 'reverse_dice'
-  | 'sleep_pillow';
+  | 'sleep_pillow'
+  | 'star'
+  | 'bomb';
 
 export interface ItemDefinition {
   id: ItemId;
@@ -67,6 +70,7 @@ export type ConfigurableSquareType =
   | 'bonus_roll'
   | 'rest'
   | 'swap'
+  | 'master_dice'
   | 'normal';
 
 export type SquareRatios = Record<ConfigurableSquareType, number>;
@@ -97,6 +101,27 @@ export interface RocketAnimState {
   mode: 'launch' | 'land';
   squareIndex: number;
   playerId: string;
+}
+
+export interface ActiveBomb {
+  id: string;
+  turnsLeft: number;
+  planterId: string;
+}
+
+export interface BombExplosionAffected {
+  playerId: string;
+  name: string;
+  fromPos: number;
+  toPos: number;
+  backSteps: number;
+  blockedByCharm: boolean;
+}
+
+export interface BombExplosionAnimState {
+  id: number;
+  centerIndex: number;
+  affected: BombExplosionAffected[];
 }
 
 export interface BoardSquare {
@@ -147,6 +172,8 @@ export interface PlayerState extends PlayerConfig {
   items: ItemId[];
   activeRocket?: ActiveRocket | null;
   reverseDiceTurns?: number;
+  activeBombs?: ActiveBomb[];
+  masterDicePending?: boolean;
 }
 
 export interface GameSettings {

@@ -7,6 +7,7 @@ import {
 } from '../data/gameData';
 import type {
   BoardSquare,
+  BombExplosionAnimState,
   PlayerState,
   Roadblock,
   RoadblockSelectionState,
@@ -31,6 +32,9 @@ interface GameBoardProps {
   roadblockSelection?: RoadblockSelectionState | null;
   onSelectRoadblockSquare?: (squareIndex: number) => void;
   rocketAnim?: RocketAnimState | null;
+  bombExplosionAnim?: BombExplosionAnimState | null;
+  starActivePlayerId?: string | null;
+  knockedPlayerIds?: string[];
   currentPlayerId: string;
   highlightedPlayerId: string | null;
   isIntroOverview: boolean;
@@ -110,6 +114,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   roadblockSelection = null,
   onSelectRoadblockSquare,
   rocketAnim = null,
+  bombExplosionAnim = null,
+  starActivePlayerId = null,
+  knockedPlayerIds = [],
   currentPlayerId,
   highlightedPlayerId,
   isIntroOverview,
@@ -353,6 +360,29 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       goToOverview(true);
     }
   }, [warpSelection?.step, roadblockSelection?.step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Focus & slightly widen zoom on bomb explosion center so the entire ±3 square blast zone is clear!
+  useEffect(() => {
+    if (!bombExplosionAnim) return;
+    const pt = layout.nodes[bombExplosionAnim.centerIndex];
+    if (!pt) return;
+    const minDim = Math.min(viewportSize.w, viewportSize.h);
+    const blastZoom = isCompactHeight
+      ? Math.min(maxScale, Math.max(fitScale * 1.25, 0.56))
+      : minDim < 640
+      ? Math.min(maxScale, Math.max(fitScale * 1.45, 0.62))
+      : Math.min(maxScale, Math.max(fitScale * 1.25, 0.72));
+    const safeCenterY = isCompactHeight ? viewportSize.h * 0.45 : viewportSize.h * 0.47;
+    setAnimateCamera(true);
+    setViewMode('free');
+    setCamera(
+      clampCamera(
+        viewportSize.w / 2 - pt.x * blastZoom,
+        safeCenterY - pt.y * blastZoom,
+        blastZoom
+      )
+    );
+  }, [bombExplosionAnim?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pointer drag / pinch zoom handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -734,6 +764,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           const isStart = sq.type === 'start';
           const isGoal = sq.type === 'goal';
           const isNormal = sq.type === 'normal';
+          const isMasterDiceSq = sq.type === 'master_dice';
+          const isBombBlastSquare =
+            bombExplosionAnim !== null &&
+            Math.abs(sq.index - bombExplosionAnim.centerIndex) <= 3;
+          const isBombCenterSquare =
+            bombExplosionAnim !== null && sq.index === bombExplosionAnim.centerIndex;
           const warpEntrance = warpEntranceMap.get(sq.index) ?? null;
           const roadblock = roadblockMap.get(sq.index) ?? null;
           const rocketLaunchers = rocketLaunchMap.get(sq.index) ?? [];
@@ -850,8 +886,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 }}
                 className={`relative w-full h-full flex flex-col items-center justify-center transition-transform cursor-pointer focus-visible:outline-none ${
                   isNormal ? 'rounded-full' : isGoal ? 'rounded-[40%]' : 'rounded-2xl'
-                } ${
-                  isChosenEntrance
+                } ${isMasterDiceSq && !isBombBlastSquare ? 'square-master-dice' : ''} ${
+                  isBombCenterSquare
+                    ? 'animate-bomb-danger scale-115'
+                    : isBombBlastSquare
+                    ? 'animate-bomb-danger scale-105'
+                    : isChosenEntrance
                     ? 'ring-[5px] ring-fuchsia-600 scale-110'
                     : isChosenExit
                     ? 'ring-[5px] ring-sky-600 scale-110'
@@ -870,26 +910,35 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     : 'hover:scale-105'
                 }`}
                 style={{
-                  backgroundColor:
-                    isWarpCandidate && isEntranceStep
-                      ? '#FDF4FF'
-                      : isWarpCandidate && isExitStep
-                      ? '#F0F9FF'
-                      : isRbCandidate || isChosenRb
-                      ? '#FFFBEB'
-                      : isNormal
-                      ? '#FFFFFF'
-                      : vis.bg,
+                  backgroundColor: isBombCenterSquare
+                    ? '#FEE2E2'
+                    : isBombBlastSquare
+                    ? '#FFEDD5'
+                    : isWarpCandidate && isEntranceStep
+                    ? '#FDF4FF'
+                    : isWarpCandidate && isExitStep
+                    ? '#F0F9FF'
+                    : isRbCandidate || isChosenRb
+                    ? '#FFFBEB'
+                    : isNormal
+                    ? '#FFFFFF'
+                    : isMasterDiceSq
+                    ? undefined
+                    : vis.bg,
                   border: `${
-                    isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
+                    isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
                       ? 5
                       : roadblock
                       ? 4.5
-                      : isGoal || isStart
+                      : isGoal || isStart || isMasterDiceSq
                       ? 4
                       : 3.5
                   }px solid ${
-                    isChosenEntrance || (isWarpCandidate && isEntranceStep)
+                    isBombCenterSquare
+                      ? '#DC2626'
+                      : isBombBlastSquare
+                      ? '#F97316'
+                      : isChosenEntrance || (isWarpCandidate && isEntranceStep)
                       ? '#C026D3'
                       : isChosenExit || (isWarpCandidate && isExitStep)
                       ? '#0284C7'
@@ -906,11 +955,25 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       : vis.border
                   }`,
                   boxShadow:
-                    isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
+                    isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
                       ? undefined
                       : `0 5px 0 ${roadblock ? '#9A3412' : isNormal ? '#604832' : vis.lip}`,
                 }}
               >
+                {/* Bomb blast zone badge on squares within ±3 */}
+                {isBombBlastSquare && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full text-[11px] font-black leading-none border-2 border-white shadow-md whitespace-nowrap ${
+                      isBombCenterSquare
+                        ? 'bg-red-600 text-yellow-200'
+                        : 'bg-orange-500 text-white'
+                    }`}
+                  >
+                    {isBombCenterSquare ? '💥ドカン!' : '🔥ばくふう'}
+                  </span>
+                )}
+
                 {/* Placed Roadblock hazard bar & icon */}
                 {(roadblock || isChosenRb) && (
                   <>
@@ -1031,6 +1094,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     const isFlyingNow =
                       rocketAnim !== null && rocketAnim.playerId === p.id;
                     const revTurns = p.reverseDiceTurns ?? 0;
+                    const bombMinTurns =
+                      p.activeBombs && p.activeBombs.length > 0
+                        ? Math.min(...p.activeBombs.map((b) => b.turnsLeft))
+                        : null;
+                    const isStarActive = starActivePlayerId === p.id;
+                    const isKnocked = knockedPlayerIds.includes(p.id);
 
                     return (
                       <button
@@ -1048,6 +1117,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                             ? 'opacity-0 scale-50 pointer-events-none'
                             : p.activeRocket
                             ? 'opacity-65 z-10'
+                            : isStarActive
+                            ? 'animate-star-invincible z-40'
+                            : isKnocked
+                            ? 'animate-star-knockback ring-4 ring-rose-500 z-40'
                             : isTurn
                             ? 'animate-token-active ring-2 ring-amber-400 z-30'
                             : isHl
@@ -1057,15 +1130,55 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                         style={{
                           width: tokenSize,
                           height: tokenSize,
-                          borderColor: c.hex,
+                          borderColor: isStarActive ? '#FFFFFF' : c.hex,
                           backgroundColor: c.softBg,
                         }}
                       >
+                        {/* Star Invincible Spinning Rainbow Aura */}
+                        {isStarActive && (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute left-1/2 top-1/2 rounded-full opacity-90 animate-star-rainbow-aura -z-10"
+                              style={{
+                                width: tokenSize + 26,
+                                height: tokenSize + 26,
+                                filter: 'blur(3px)',
+                              }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute left-1/2 top-1/2 rounded-full border-[4px] border-yellow-300 animate-star-trail -z-10"
+                              style={{
+                                width: tokenSize + 18,
+                                height: tokenSize + 18,
+                              }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 text-sm leading-none animate-fx-twinkle drop-shadow"
+                            >
+                              🌟
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -bottom-2 -right-2.5 text-xs leading-none animate-fx-emoji-pop"
+                            >
+                              ✨
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -bottom-2 -left-2.5 text-xs leading-none animate-fx-twinkle"
+                            >
+                              💫
+                            </span>
+                          </>
+                        )}
                         <CharacterAvatar
                           characterId={p.characterId}
                           size={Math.max(18, tokenSize - 10)}
                         />
-                        {p.items.includes('charm') && (
+                        {p.items.includes('charm') && !isStarActive && (
                           <span
                             className="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] leading-none bg-emerald-100 border border-emerald-600 shadow-sm"
                             aria-label="おまもりあり"
@@ -1073,7 +1186,27 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                             🧿
                           </span>
                         )}
-                        {p.activeRocket && (
+                        {p.masterDicePending && !isStarActive && (
+                          <span
+                            className="absolute -top-3 left-1/2 -translate-x-1/2 px-1 rounded-full flex items-center justify-center text-[9px] font-black leading-none bg-cyan-600 text-yellow-200 border border-white shadow-sm whitespace-nowrap"
+                            aria-label="マスターサイコロ5ばい"
+                          >
+                            💎5x
+                          </span>
+                        )}
+                        {bombMinTurns !== null && (
+                          <span
+                            className={`absolute -top-2.5 -right-2.5 px-1 rounded-full flex items-center justify-center text-[9px] font-black leading-none border border-white shadow-sm whitespace-nowrap animate-bomb-pulse ${
+                              bombMinTurns <= 1
+                                ? 'bg-red-600 text-yellow-200'
+                                : 'bg-zinc-900 text-orange-300'
+                            }`}
+                            aria-label={`バクダンあと${bombMinTurns}ターン`}
+                          >
+                            💣{bombMinTurns}
+                          </span>
+                        )}
+                        {p.activeRocket && bombMinTurns === null && (
                           <span
                             className="absolute -top-2.5 -right-2.5 px-1 rounded-full flex items-center justify-center text-[9px] font-black leading-none bg-sky-600 text-white border border-white shadow-sm whitespace-nowrap"
                             aria-label={`ロケットあと${p.activeRocket.turnsLeft}ターン`}
@@ -1226,6 +1359,183 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   )}
                 </div>
               </div>
+            </div>
+          );
+        })()}
+
+        {/* Dynamic 3-Square Bomb Explosion Overlay */}
+        {bombExplosionAnim && layout.nodes[bombExplosionAnim.centerIndex] && (() => {
+          const centerPt = layout.nodes[bombExplosionAnim.centerIndex];
+          const blastStart = Math.max(0, bombExplosionAnim.centerIndex - 3);
+          const blastEnd = Math.min(board.length - 1, bombExplosionAnim.centerIndex + 3);
+          const blastPathPoints = layout.nodes
+            .slice(blastStart, blastEnd + 1)
+            .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
+            .join(' ');
+          const smokeClouds = [
+            { x: '-160px', y: '-55px', size: 86, color: '#F97316', delay: '0.06s' },
+            { x: '165px', y: '-48px', size: 88, color: '#EF4444', delay: '0.08s' },
+            { x: '-115px', y: '92px', size: 78, color: '#FB923C', delay: '0.12s' },
+            { x: '125px', y: '86px', size: 82, color: '#F97316', delay: '0.10s' },
+            { x: '-220px', y: '22px', size: 68, color: '#F59E0B', delay: '0.14s' },
+            { x: '220px', y: '28px', size: 70, color: '#F59E0B', delay: '0.15s' },
+            { x: '0px', y: '-125px', size: 92, color: '#EF4444', delay: '0.05s' },
+            { x: '0px', y: '120px', size: 78, color: '#DC2626', delay: '0.09s' },
+            { x: '-65px', y: '-18px', size: 96, color: '#FDE047', delay: '0.02s' },
+            { x: '68px', y: '12px', size: 92, color: '#FDE047', delay: '0.03s' },
+          ];
+          const sparks = Array.from({ length: 14 }, (_, idx) => {
+            const angle = (idx / 14) * Math.PI * 2;
+            const dist = 190 + (idx % 3) * 65;
+            return {
+              x: `${Math.round(Math.cos(angle) * dist)}px`,
+              y: `${Math.round(Math.sin(angle) * dist)}px`,
+              delay: `${(idx % 4) * 0.04}s`,
+              emoji: idx % 3 === 0 ? '🔥' : idx % 3 === 1 ? '💥' : '⚡',
+            };
+          });
+
+          return (
+            <div key={`bomb-exp-${bombExplosionAnim.id}`} className="pointer-events-none" aria-hidden="true">
+              {/* Glowing fiery blast wave along the board path covering ±3 squares */}
+              <svg
+                width={layout.width}
+                height={layout.height}
+                viewBox={`0 0 ${layout.width} ${layout.height}`}
+                className="absolute inset-0 pointer-events-none animate-bomb-blast-line"
+                style={{ zIndex: 44 }}
+              >
+                <path
+                  d={blastPathPoints}
+                  fill="none"
+                  stroke="#DC2626"
+                  strokeWidth="92"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.32"
+                />
+                <path
+                  d={blastPathPoints}
+                  fill="none"
+                  stroke="#FB923C"
+                  strokeWidth="56"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.58"
+                />
+                <path
+                  d={blastPathPoints}
+                  fill="none"
+                  stroke="#FEF08A"
+                  strokeWidth="22"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.9"
+                />
+              </svg>
+
+              {/* Center massive multi-layered explosion */}
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  left: centerPt.x,
+                  top: centerPt.y,
+                  width: 0,
+                  height: 0,
+                  zIndex: 70,
+                }}
+              >
+                {/* Wide expanding shockwave rings representing ~3 squares blast radius */}
+                <span
+                  className="absolute left-0 top-0 w-[440px] h-[440px] rounded-full border-red-500 animate-bomb-shockwave"
+                  style={{ borderStyle: 'solid' }}
+                />
+                <span
+                  className="absolute left-0 top-0 w-[340px] h-[340px] rounded-full border-yellow-300 animate-bomb-shockwave"
+                  style={{ borderStyle: 'solid', animationDelay: '0.12s' }}
+                />
+
+                {/* Fiery radial comic starburst SVG */}
+                <svg
+                  viewBox="-160 -160 320 320"
+                  className="absolute left-0 top-0 w-[340px] h-[340px] animate-bomb-fireburst drop-shadow-[0_0_28px_rgba(239,68,68,0.85)]"
+                >
+                  <polygon
+                    points="0,-152 24,-64 98,-122 58,-38 148,-46 72,6 142,76 52,58 76,144 6,78 -44,148 -38,60 -132,96 -74,24 -150,-22 -64,-34 -116,-112 -32,-68"
+                    fill="#EF4444"
+                    stroke="#7F1D1D"
+                    strokeWidth="6"
+                    strokeLinejoin="round"
+                  />
+                  <polygon
+                    points="0,-118 20,-48 76,-92 44,-28 114,-34 54,4 108,58 40,42 56,110 4,60 -34,112 -28,44 -102,72 -56,18 -114,-18 -48,-26 -88,-84 -24,-52"
+                    fill="#FB923C"
+                  />
+                  <polygon
+                    points="0,-78 14,-32 52,-60 28,-18 74,-22 36,2 72,38 26,28 36,72 2,40 -22,74 -18,30 -66,48 -36,12 -74,-12 -32,-18 -58,-56 -16,-34"
+                    fill="#FEF08A"
+                  />
+                </svg>
+
+                {/* Thick orange/red/yellow smoke clouds bursting outward */}
+                {smokeClouds.map((s, sIdx) => (
+                  <span
+                    key={sIdx}
+                    className="absolute left-0 top-0 rounded-full animate-bomb-smoke"
+                    style={
+                      {
+                        width: s.size,
+                        height: s.size,
+                        backgroundColor: s.color,
+                        opacity: 0.9,
+                        animationDelay: s.delay,
+                        '--blast-x': s.x,
+                        '--blast-y': s.y,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+
+                {/* Flying sparks and debris emojis */}
+                {sparks.map((sp, spIdx) => (
+                  <span
+                    key={spIdx}
+                    className="absolute left-0 top-0 text-2xl sm:text-3xl leading-none animate-bomb-spark"
+                    style={
+                      {
+                        animationDelay: sp.delay,
+                        '--spark-x': sp.x,
+                        '--spark-y': sp.y,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {sp.emoji}
+                  </span>
+                ))}
+              </div>
+
+              {/* Per-player knockback result popups right over their pre-blast squares */}
+              {bombExplosionAnim.affected.map((item) => {
+                const pt = layout.nodes[item.fromPos];
+                if (!pt) return null;
+                return (
+                  <div
+                    key={`bp-${bombExplosionAnim.id}-${item.playerId}`}
+                    className="pointer-events-none absolute animate-bomb-popup px-2.5 py-1 rounded-full border-2 border-white shadow-lg whitespace-nowrap text-xs sm:text-sm font-black"
+                    style={{
+                      left: pt.x,
+                      top: pt.y - 34,
+                      zIndex: 75,
+                      backgroundColor: item.blockedByCharm ? '#16A34A' : '#DC2626',
+                      color: item.blockedByCharm ? '#DCFCE7' : '#FEF08A',
+                    }}
+                  >
+                    {item.blockedByCharm
+                      ? `🧿 ${item.name} ガード！`
+                      : `💥 ${item.name} −${item.backSteps}マス！`}
+                  </div>
+                );
+              })}
             </div>
           );
         })()}

@@ -227,4 +227,87 @@ export const soundFX = {
     playTone(392.0, 0.2, 'sine', 0.11, 0.15);
     playTone(329.63, 0.32, 'sine', 0.1, 0.32);
   },
+
+  starPower(enabled: boolean) {
+    if (!enabled) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0];
+    notes.forEach((n, i) => {
+      playTone(n, i === notes.length - 1 ? 0.32 : 0.1, 'triangle', 0.13, i * 0.05);
+    });
+  },
+
+  starBump(enabled: boolean) {
+    if (!enabled) return;
+    playTone(720, 0.08, 'square', 0.09, 0);
+    playTone(320, 0.14, 'sawtooth', 0.11, 0.05);
+    playTone(180, 0.18, 'triangle', 0.14, 0.11);
+  },
+
+  bombPlant(enabled: boolean) {
+    if (!enabled) return;
+    playTone(480, 0.08, 'square', 0.09, 0);
+    playTone(340, 0.1, 'square', 0.09, 0.11);
+    playTone(260, 0.14, 'sawtooth', 0.08, 0.22);
+  },
+
+  bombExplode(enabled: boolean) {
+    if (!enabled) return;
+    const ctx = getCtx();
+    if (!ctx) return;
+    const startTime = ctx.currentTime;
+    // White noise burst passed through low-pass filter for cartoon boom
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * 0.85);
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleRate * 0.26));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1400, startTime);
+    filter.frequency.exponentialRampToValueAtTime(110, startTime + 0.78);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.32, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.82);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(startTime);
+
+    // Deep sub-bass punch
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(160, startTime);
+    sub.frequency.exponentialRampToValueAtTime(34, startTime + 0.55);
+    subGain.gain.setValueAtTime(0.34, startTime);
+    subGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.6);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(startTime);
+    sub.stop(startTime + 0.62);
+  },
+
+  masterDiceGet(enabled: boolean) {
+    if (!enabled) return;
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    chord.forEach((n, i) => {
+      playTone(n, 0.35 + i * 0.05, 'triangle', 0.14, i * 0.075);
+    });
+    playTone(1567.98, 0.55, 'sine', 0.13, 0.42);
+  },
+
+  masterDiceRoll(enabled: boolean) {
+    if (!enabled) return;
+    playTone(783.99, 0.12, 'triangle', 0.15, 0);
+    playTone(987.77, 0.12, 'triangle', 0.15, 0.07);
+    playTone(1174.66, 0.14, 'triangle', 0.16, 0.14);
+    playTone(1567.98, 0.4, 'triangle', 0.18, 0.22);
+  },
 };

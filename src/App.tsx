@@ -47,9 +47,12 @@ import {
   pickRandomItemId,
 } from './data/gameData';
 import type {
+  ActiveBomb,
   ActiveEventModal,
   AppScreen,
   BoardSquare,
+  BombExplosionAffected,
+  BombExplosionAnimState,
   GameSettings,
   ItemId,
   PlayerConfig,
@@ -147,8 +150,11 @@ export default function App() {
   const [players, setPlayers] = useState<PlayerState[]>([]);
   const [warpTunnels, setWarpTunnels] = useState<WarpTunnel[]>([]);
   const [roadblocks, setRoadblocks] = useState<Roadblock[]>([]);
-  const [activeDiceMultiplier, setActiveDiceMultiplier] = useState<1 | 2 | 3>(1);
+  const [activeDiceMultiplier, setActiveDiceMultiplier] = useState<number>(1);
   const [activeGambleDice, setActiveGambleDice] = useState<boolean>(false);
+  const [activeStarBonus, setActiveStarBonus] = useState<boolean>(false);
+  const [starMovePlayerId, setStarMovePlayerId] = useState<string | null>(null);
+  const [knockedPlayerIds, setKnockedPlayerIds] = useState<string[]>([]);
   const [itemUsedThisTurn, setItemUsedThisTurn] = useState<boolean>(false);
   const [showItemModal, setShowItemModal] = useState(false);
   const [warpSelection, setWarpSelection] = useState<WarpSelectionState | null>(
@@ -161,6 +167,9 @@ export default function App() {
   );
   const [rocketAnim, setRocketAnim] = useState<RocketAnimState | null>(null);
   const rocketAnimTimerRef = useRef<number | null>(null);
+  const [bombExplosionAnim, setBombExplosionAnim] =
+    useState<BombExplosionAnimState | null>(null);
+  const bombAnimTimerRef = useRef<number | null>(null);
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
   const [roundNumber, setRoundNumber] = useState(1);
   const [finishCount, setFinishCount] = useState(0);
@@ -169,6 +178,8 @@ export default function App() {
   const [rollOverlayVisible, setRollOverlayVisible] = useState(false);
   const [rollOverlayLanded, setRollOverlayLanded] = useState(false);
   const [rollOverlayReverse, setRollOverlayReverse] = useState(false);
+  const [rollOverlayStar, setRollOverlayStar] = useState(false);
+  const [rollOverlayMaster, setRollOverlayMaster] = useState(false);
   const [isIntroOverview, setIsIntroOverview] = useState(false);
   const [focusTrigger, setFocusTrigger] = useState(0);
   const [turnPhase, setTurnPhase] = useState<TurnPhase>('IDLE');
@@ -216,6 +227,10 @@ export default function App() {
     if (rocketAnimTimerRef.current !== null) {
       window.clearTimeout(rocketAnimTimerRef.current);
       rocketAnimTimerRef.current = null;
+    }
+    if (bombAnimTimerRef.current !== null) {
+      window.clearTimeout(bombAnimTimerRef.current);
+      bombAnimTimerRef.current = null;
     }
   }, []);
 
@@ -479,6 +494,8 @@ export default function App() {
         items: [],
         activeRocket: null,
         reverseDiceTurns: 0,
+        activeBombs: [],
+        masterDicePending: false,
       }));
       setBoard(freshBoard);
       setPlayers(freshPlayers);
@@ -486,10 +503,14 @@ export default function App() {
       setRoadblocks([]);
       setActiveDiceMultiplier(1);
       setActiveGambleDice(false);
+      setActiveStarBonus(false);
+      setStarMovePlayerId(null);
+      setKnockedPlayerIds([]);
       setItemUsedThisTurn(false);
       setShowItemModal(false);
       setTargetItemMode(null);
       setRocketAnim(null);
+      setBombExplosionAnim(null);
       setWarpSelection(null);
       setRoadblockSelection(null);
       setCurrentPlayerIndex(0);
@@ -500,6 +521,8 @@ export default function App() {
       setRollOverlayVisible(false);
       setRollOverlayLanded(false);
       setRollOverlayReverse(false);
+      setRollOverlayStar(false);
+      setRollOverlayMaster(false);
       setActiveEvent(null);
       setActiveEffect(null);
       setGoalModalPlayer(null);
@@ -566,16 +589,22 @@ export default function App() {
           typeof p.reverseDiceTurns === 'number' && Number.isFinite(p.reverseDiceTurns)
             ? Math.max(0, Math.round(p.reverseDiceTurns))
             : 0,
+        activeBombs: Array.isArray(p.activeBombs) ? p.activeBombs : [],
+        masterDicePending: Boolean(p.masterDicePending),
       }))
     );
     setWarpTunnels(Array.isArray(savedGame.warpTunnels) ? savedGame.warpTunnels : []);
     setRoadblocks(Array.isArray(savedGame.roadblocks) ? savedGame.roadblocks : []);
     setActiveDiceMultiplier(1);
     setActiveGambleDice(false);
+    setActiveStarBonus(false);
+    setStarMovePlayerId(null);
+    setKnockedPlayerIds([]);
     setItemUsedThisTurn(false);
     setShowItemModal(false);
     setTargetItemMode(null);
     setRocketAnim(null);
+    setBombExplosionAnim(null);
     setWarpSelection(null);
     setRoadblockSelection(null);
     setCurrentPlayerIndex(savedGame.currentPlayerIndex);
@@ -624,6 +653,10 @@ export default function App() {
       setActiveEffect(null);
       setActiveDiceMultiplier(1);
       setActiveGambleDice(false);
+      setActiveStarBonus(false);
+      setStarMovePlayerId(null);
+      setKnockedPlayerIds([]);
+      setBombExplosionAnim(null);
       setItemUsedThisTurn(false);
       setShowItemModal(false);
       setWarpSelection(null);
@@ -664,6 +697,8 @@ export default function App() {
         if (token !== turnTokenRef.current) return;
         setActiveDiceMultiplier(1);
         setActiveGambleDice(false);
+        setActiveStarBonus(false);
+        setStarMovePlayerId(null);
         setItemUsedThisTurn(false);
         setShowItemModal(false);
         setTargetItemMode(null);
@@ -700,6 +735,7 @@ export default function App() {
         let idx = fromIndex;
         let roundsToAdd = 0;
         const skippedNames: string[] = [];
+        const skippedMasterNames: string[] = [];
 
         // Loop to handle rest / skipTurns automatically with clear message
         const maxGuard = Math.max(8, workingPlayers.length * 6);
@@ -712,6 +748,9 @@ export default function App() {
             const skippedName = workingPlayers[idx].name;
             if (!skippedNames.includes(skippedName)) {
               skippedNames.push(skippedName);
+            }
+            if (workingPlayers[idx].masterDicePending && !skippedMasterNames.includes(skippedName)) {
+              skippedMasterNames.push(skippedName);
             }
             workingPlayers = workingPlayers.map((p, i) =>
               i === idx ? { ...p, skipTurns: p.skipTurns - 1 } : p
@@ -785,8 +824,9 @@ export default function App() {
               return;
             }
 
-            // Rocket lands straight down at targetIndex (computed from launchIndex)!
-            const clampedTarget = Math.max(0, Math.min(goalIndex, rocket.targetIndex));
+            // Rocket lands straight down at targetIndex — NEVER on goal!
+            const maxRocketSafe = Math.max(0, goalIndex - 1);
+            const clampedTarget = Math.max(0, Math.min(maxRocketSafe, rocket.targetIndex));
             const landedPlayers = workingPlayers.map((p, i) =>
               i === idx
                 ? { ...p, position: clampedTarget, activeRocket: null }
@@ -909,6 +949,136 @@ export default function App() {
           return;
         }
 
+        // Check active Bombs countdown on the player whose turn is starting (only when on the ground, not flying in rocket)
+        const holderBombs = incomingPlayer?.activeBombs ?? [];
+        if (incomingPlayer && holderBombs.length > 0) {
+          const decrementedBombs = holderBombs.map((b) => ({
+            ...b,
+            turnsLeft: b.turnsLeft - 1,
+          }));
+          const expiredBombs = decrementedBombs.filter((b) => b.turnsLeft <= 0);
+          const remainingBombs = decrementedBombs.filter((b) => b.turnsLeft > 0);
+
+          if (expiredBombs.length > 0) {
+            const centerPos = incomingPlayer.position;
+            const affected: BombExplosionAffected[] = [];
+            let afterBlastPlayers = workingPlayers.map((p, i) =>
+              i === idx ? { ...p, activeBombs: remainingBombs } : p
+            );
+
+            afterBlastPlayers = afterBlastPlayers.map((p) => {
+              if (p.finishedRank !== null || p.activeRocket) return p;
+              if (Math.abs(p.position - centerPos) <= 3) {
+                const backSteps = 3 + Math.floor(Math.random() * 6); // 3〜8マス（プレイヤーごとにランダム）
+                const canGuard = p.position > 0 && p.items.includes('charm');
+                if (canGuard) {
+                  affected.push({
+                    playerId: p.id,
+                    name: p.name,
+                    fromPos: p.position,
+                    toPos: p.position,
+                    backSteps,
+                    blockedByCharm: true,
+                  });
+                  return {
+                    ...p,
+                    items: consumeOneItem(p.items, 'charm'),
+                  };
+                }
+                const toPos = Math.max(0, p.position - backSteps);
+                affected.push({
+                  playerId: p.id,
+                  name: p.name,
+                  fromPos: p.position,
+                  toPos,
+                  backSteps,
+                  blockedByCharm: false,
+                });
+                return { ...p, position: toPos };
+              }
+              return p;
+            });
+
+            // First show the pre-blast state with the giant 3-square explosion animation
+            const preBlastPlayers = workingPlayers.map((p, i) =>
+              i === idx ? { ...p, activeBombs: remainingBombs } : p
+            );
+            setPlayers(preBlastPlayers);
+            setCurrentPlayerIndex(idx);
+            setHighlightedPlayerId(null);
+            setTurnPhase('MOVING');
+            soundFX.bombExplode(settings.soundEnabled);
+            triggerShake();
+            if (bombAnimTimerRef.current !== null) {
+              window.clearTimeout(bombAnimTimerRef.current);
+            }
+            const expAnim: BombExplosionAnimState = {
+              id: Date.now() + Math.random(),
+              centerIndex: centerPos,
+              affected,
+            };
+            setBombExplosionAnim(expAnim);
+            const victimNames = affected
+              .filter((a) => !a.blockedByCharm)
+              .map((a) => a.name);
+            triggerEffect(
+              {
+                kind: 'bomb',
+                emoji: '💥',
+                label: 'ドカーン！バクダンばくはつ！',
+                sublabel:
+                  victimNames.length > 0
+                    ? `${victimNames.join('・')} が ふきとばされた！`
+                    : 'おまもりで ガードした！',
+                confetti: false,
+                speedLines: true,
+                flash: true,
+              },
+              1900
+            );
+
+            // Apply knockback positions right at peak blast
+            schedule(() => {
+              const knockedIds = affected
+                .filter((a) => !a.blockedByCharm && a.fromPos !== a.toPos)
+                .map((a) => a.playerId);
+              setPlayers(afterBlastPlayers);
+              if (knockedIds.length > 0) {
+                setKnockedPlayerIds(knockedIds);
+                schedule(() => setKnockedPlayerIds([]), 600);
+              }
+              if (affected.some((a) => a.blockedByCharm)) {
+                soundFX.charm(settings.soundEnabled);
+              }
+            }, 880);
+
+            // End explosion overlay and start the player's turn from their new position
+            bombAnimTimerRef.current = window.setTimeout(() => {
+              setBombExplosionAnim(null);
+              bombAnimTimerRef.current = null;
+            }, 2150);
+
+            schedule(() => {
+              setFocusTrigger((n) => n + 1);
+              setTurnPhase('IDLE');
+              const meta = computeRankAndSteps(afterBlastPlayers, afterBlastPlayers[idx]);
+              showTurnCutIn(
+                afterBlastPlayers[idx],
+                false,
+                !suppressCutInVoice,
+                meta.rank,
+                meta.remainingSteps
+              );
+            }, 2250);
+            return;
+          }
+
+          // No explosion yet — save decremented bomb timers
+          workingPlayers = workingPlayers.map((p, i) =>
+            i === idx ? { ...p, activeBombs: remainingBombs } : p
+          );
+        }
+
         setPlayers(workingPlayers);
         setCurrentPlayerIndex(idx);
         setHighlightedPlayerId(null);
@@ -916,14 +1086,18 @@ export default function App() {
         setTurnPhase('IDLE');
         const meta = computeRankAndSteps(workingPlayers, workingPlayers[idx]);
         if (someoneSkipped) {
+          const isMasterWait = skippedMasterNames.length > 0;
           triggerEffect(
             {
-              kind: 'sleep',
-              emoji: '💤',
-              label: 'おやすみ中！',
-              sublabel: `${skippedNames.join('・')} は このターン おやすみ`,
+              kind: isMasterWait ? 'master' : 'sleep',
+              emoji: isMasterWait ? '💎' : '💤',
+              label: isMasterWait ? 'マスターさいころ うけとり中！' : 'おやすみ中！',
+              sublabel: isMasterWait
+                ? `${skippedMasterNames.join('・')} は つぎのターン 5ばい！`
+                : `${skippedNames.join('・')} は このターン おやすみ`,
+              speedLines: isMasterWait,
             },
-            1300
+            1450
           );
         }
         if (someoneSkipped && !suppressCutInVoice) {
@@ -1232,6 +1406,22 @@ export default function App() {
           1200
         );
         setActiveEvent({ square, playerId: p.id, grantedItemId });
+      } else if (square.type === 'master_dice') {
+        soundFX.masterDiceGet(settings.soundEnabled);
+        triggerShake();
+        triggerEffect(
+          {
+            kind: 'master',
+            emoji: '💎',
+            label: '伝説の マスターさいころ！',
+            sublabel: '1ターンおやすみで つぎは 5ばい！',
+            confetti: true,
+            speedLines: true,
+            flash: true,
+          },
+          1550
+        );
+        setActiveEvent({ square, playerId: p.id });
       } else {
         soundFX.tap(settings.soundEnabled);
         setActiveEvent({ square, playerId: p.id });
@@ -1259,7 +1449,8 @@ export default function App() {
       playerIndex: number,
       delta: number,
       isFromEvent = false,
-      allowReverseCharmGuard = false
+      allowReverseCharmGuard = false,
+      isStarInvincible = false
     ) => {
       if (delta === 0) {
         handleLandOnSquare(basePlayers, playerIndex, isFromEvent);
@@ -1323,12 +1514,14 @@ export default function App() {
 
         while (remaining > 0) {
           if (!bouncing) {
-            // 行き止まりチェック：そのマスから先へ進もうとしたら1回だけストップ！
-            const rb = roadblocks.find((r) => r.squareIndex === current);
-            if (rb) {
-              hitRoadblock = rb;
-              blockedAtPos = current;
-              break;
+            // スター無敵モード中は行き止まりも突破！
+            if (!isStarInvincible) {
+              const rb = roadblocks.find((r) => r.squareIndex === current);
+              if (rb) {
+                hitRoadblock = rb;
+                blockedAtPos = current;
+                break;
+              }
             }
             if (current >= goalIndex) {
               bouncing = true;
@@ -1385,9 +1578,14 @@ export default function App() {
         return;
       }
 
-      const stepDelay = steps.length > 6 ? 210 : 260;
+      const stepDelay = isStarInvincible
+        ? 195
+        : steps.length > 6
+        ? 210
+        : 260;
       let latestPlayers = basePlayers;
       let bounceNotified = false;
+      const knockedByStarSet = new Set<string>();
 
       steps.forEach((step, idx) => {
         schedule(() => {
@@ -1409,11 +1607,75 @@ export default function App() {
           } else {
             soundFX.hop(settings.soundEnabled, idx);
           }
-          latestPlayers = latestPlayers.map((pl, i) =>
-            i === playerIndex ? { ...pl, position: step.pos } : pl
-          );
+
+          const newlyKnockedIds: string[] = [];
+          const bumpedNames: string[] = [];
+          const guardedNames: string[] = [];
+
+          latestPlayers = latestPlayers.map((pl, i) => {
+            if (i === playerIndex) {
+              return { ...pl, position: step.pos };
+            }
+            if (
+              isStarInvincible &&
+              pl.finishedRank === null &&
+              !pl.activeRocket &&
+              pl.position === step.pos &&
+              !knockedByStarSet.has(pl.id)
+            ) {
+              knockedByStarSet.add(pl.id);
+              if (pl.position > 0 && pl.items.includes('charm')) {
+                guardedNames.push(pl.name);
+                return { ...pl, items: consumeOneItem(pl.items, 'charm') };
+              }
+              if (pl.position > 0) {
+                bumpedNames.push(pl.name);
+                newlyKnockedIds.push(pl.id);
+                return { ...pl, position: Math.max(0, pl.position - 3) };
+              }
+            }
+            return pl;
+          });
+
           setPlayers(latestPlayers);
+
+          if (newlyKnockedIds.length > 0) {
+            soundFX.starBump(settings.soundEnabled);
+            triggerShake();
+            setKnockedPlayerIds((prev) => [...prev, ...newlyKnockedIds]);
+            schedule(() => {
+              setKnockedPlayerIds((prev) =>
+                prev.filter((id) => !newlyKnockedIds.includes(id))
+              );
+            }, 560);
+            triggerEffect(
+              {
+                kind: 'star',
+                emoji: '🌟',
+                label: 'はじきとばした！',
+                sublabel: `${bumpedNames.join('・')} が 3マスうしろへ！`,
+                speedLines: true,
+              },
+              950
+            );
+          } else if (guardedNames.length > 0) {
+            soundFX.charm(settings.soundEnabled);
+            triggerEffect(
+              {
+                kind: 'charm',
+                emoji: '🧿',
+                label: 'おまもり 発動！',
+                sublabel: `${guardedNames.join('・')} が スターを ガード！`,
+                speedLines: true,
+              },
+              950
+            );
+          }
+
           if (idx === steps.length - 1) {
+            if (isStarInvincible) {
+              setStarMovePlayerId(null);
+            }
             if (hitRoadblock) {
               const rbId = hitRoadblock.id;
               schedule(() => {
@@ -1506,19 +1768,23 @@ export default function App() {
         name: currentPlayer.name,
       });
 
-      const usedMultiplier = activeDiceMultiplier;
+      const usedMaster = Boolean(currentPlayer.masterDicePending);
+      const usedMultiplier = usedMaster ? 5 : activeDiceMultiplier;
       const usedGamble = activeGambleDice;
-      const isReverseRoll = (currentPlayer.reverseDiceTurns ?? 0) > 0;
+      const usedStar = activeStarBonus;
+      // スター使用時は無敵モードで＋10マス前へ進む（逆サイコロをこのターン無効化）
+      const isReverseRoll = !usedStar && (currentPlayer.reverseDiceTurns ?? 0) > 0;
       const finalValue = usedGamble
         ? Math.random() < 0.5
           ? 1
           : 6
         : Math.floor(Math.random() * 6) + 1;
-      const effectiveSteps = isReverseRoll
-        ? -(finalValue * usedMultiplier)
-        : finalValue * usedMultiplier;
+      const baseSteps = finalValue * usedMultiplier + (usedStar ? 10 : 0);
+      const effectiveSteps = isReverseRoll ? -baseSteps : baseSteps;
       setDiceValue(finalValue);
       setRollOverlayReverse(isReverseRoll);
+      setRollOverlayStar(usedStar);
+      setRollOverlayMaster(usedMaster);
       setRollOverlayLanded(false);
       setRollId((n) => n + 1);
       setRollOverlayVisible(true);
@@ -1534,7 +1800,13 @@ export default function App() {
       // 着地（約1.05秒後）
       schedule(() => {
         setRollOverlayLanded(true);
-        if (isReverseRoll) {
+        if (usedMaster) {
+          soundFX.masterDiceRoll(settings.soundEnabled);
+          triggerShake();
+        } else if (usedStar) {
+          soundFX.starPower(settings.soundEnabled);
+          triggerShake();
+        } else if (isReverseRoll) {
           soundFX.reverseDice(settings.soundEnabled);
           triggerShake();
         } else {
@@ -1554,6 +1826,7 @@ export default function App() {
             ? {
                 ...p,
                 turnsTaken: p.turnsTaken + 1,
+                masterDicePending: false,
                 reverseDiceTurns: isReverseRoll
                   ? Math.max(0, (p.reverseDiceTurns ?? 0) - 1)
                   : (p.reverseDiceTurns ?? 0),
@@ -1567,8 +1840,14 @@ export default function App() {
           setRollOverlayVisible(false);
           setRollOverlayLanded(false);
           setRollOverlayReverse(false);
+          setRollOverlayStar(false);
+          setRollOverlayMaster(false);
           setActiveDiceMultiplier(1);
           setActiveGambleDice(false);
+          setActiveStarBonus(false);
+          if (usedStar) {
+            setStarMovePlayerId(currentPlayer.id);
+          }
           setHighlightedPlayerId(null);
           setFocusTrigger((n) => n + 1);
           setTurnPhase('MOVING');
@@ -1579,10 +1858,11 @@ export default function App() {
               currentPlayerIndex,
               effectiveSteps,
               false,
-              isReverseRoll
+              isReverseRoll,
+              usedStar
             );
           }, 720);
-        }, usedMultiplier > 1 || usedGamble || isReverseRoll ? 880 : 650);
+        }, usedMultiplier > 1 || usedGamble || isReverseRoll || usedStar || usedMaster ? 920 : 650);
       }, 1060);
     };
 
@@ -1603,6 +1883,7 @@ export default function App() {
     currentPlayerIndex,
     activeDiceMultiplier,
     activeGambleDice,
+    activeStarBonus,
     settings.soundEnabled,
     settings.commentaryEnabled,
     movePlayerSteps,
@@ -1754,6 +2035,17 @@ export default function App() {
     if (ev.square.type === 'rest') {
       const updated = players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, skipTurns: p.skipTurns + 1 } : p
+      );
+      setPlayers(updated);
+      advanceTurn(updated, false);
+      return;
+    }
+
+    if (ev.square.type === 'master_dice') {
+      const updated = players.map((p, i) =>
+        i === currentPlayerIndex
+          ? { ...p, skipTurns: p.skipTurns + 1, masterDicePending: true }
+          : p
       );
       setPlayers(updated);
       advanceTurn(updated, false);
@@ -1917,7 +2209,7 @@ export default function App() {
     if (itemUsedThisTurn) return; // 1ターンに1つのみ使用可能
 
     if (itemId === 'silver_dice' || itemId === 'gold_dice') {
-      if (activeDiceMultiplier > 1) return;
+      if (activeDiceMultiplier > 1 || currentPlayer.masterDicePending) return;
       const mult: 2 | 3 = itemId === 'gold_dice' ? 3 : 2;
       const updated = players.map((p, i) =>
         i === currentPlayerIndex
@@ -1975,9 +2267,11 @@ export default function App() {
       const turnsLeft = 2; // 次のターンは飛行中、その次のターンで着陸
       const boost = 10 + Math.floor(Math.random() * 6); // 10〜15マス
       const rawTarget = launchIndex + boost;
+      const maxRocketSafe = Math.max(0, goalIndex - 1);
+      // ロケットは絶対にゴールに着陸しない（ゴール以上になる場合は1〜3マス手前へ）
       const targetIndex =
-        rawTarget > goalIndex
-          ? Math.max(0, goalIndex - (1 + Math.floor(Math.random() * 3)))
+        rawTarget >= goalIndex
+          ? Math.max(0, Math.min(maxRocketSafe, goalIndex - (1 + Math.floor(Math.random() * 3))))
           : rawTarget;
 
       const updated = players.map((p, i) =>
@@ -2089,7 +2383,35 @@ export default function App() {
       return;
     }
 
-    if (itemId === 'reverse_dice' || itemId === 'sleep_pillow') {
+    if (itemId === 'star') {
+      if (activeStarBonus) return;
+      const updated = players.map((p, i) =>
+        i === currentPlayerIndex
+          ? { ...p, items: consumeOneItem(p.items, 'star') }
+          : p
+      );
+      setPlayers(updated);
+      setActiveStarBonus(true);
+      setItemUsedThisTurn(true);
+      setShowItemModal(false);
+      soundFX.starPower(settings.soundEnabled);
+      triggerShake();
+      triggerEffect(
+        {
+          kind: 'star',
+          emoji: '🌟',
+          label: 'スター むてきモード！',
+          sublabel: 'でめ＋10マス！すれちがいを 3マス はじきとばす！',
+          confetti: true,
+          speedLines: true,
+          flash: true,
+        },
+        1550
+      );
+      return;
+    }
+
+    if (itemId === 'reverse_dice' || itemId === 'sleep_pillow' || itemId === 'bomb') {
       if (!hasGatherTargets) return;
       soundFX.tap(settings.soundEnabled);
       setShowItemModal(false);
@@ -2167,6 +2489,42 @@ export default function App() {
           flash: true,
         },
         1550
+      );
+      return;
+    }
+
+    if (targetItemMode === 'bomb') {
+      const turnsLeft = 2 + Math.floor(Math.random() * 3); // 2〜4ターン後に爆発
+      const newBomb: ActiveBomb = {
+        id: `bomb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        turnsLeft,
+        planterId: currentPlayer.id,
+      };
+      const updated = players.map((p, i) => {
+        if (i === currentPlayerIndex) {
+          return { ...p, items: consumeOneItem(p.items, 'bomb') };
+        }
+        if (p.id === target.id) {
+          return { ...p, activeBombs: [...(p.activeBombs ?? []), newBomb] };
+        }
+        return p;
+      });
+      setPlayers(updated);
+      setItemUsedThisTurn(true);
+      setTargetItemMode(null);
+      soundFX.bombPlant(settings.soundEnabled);
+      triggerShake();
+      triggerEffect(
+        {
+          kind: 'bomb',
+          emoji: '💣',
+          label: 'バクダンを わたした！',
+          sublabel: `${target.name} にセット！2〜4ターンごに ばくはつ！`,
+          confetti: false,
+          speedLines: true,
+          flash: true,
+        },
+        1600
       );
     }
   };
@@ -2311,6 +2669,10 @@ export default function App() {
   const activeChar = currentPlayer
     ? getCharacterById(currentPlayer.characterId)
     : CHARACTER_DATA[0];
+  const isCurrentMasterDice = Boolean(currentPlayer?.masterDicePending);
+  const effectiveDiceMultiplier = isCurrentMasterDice ? 5 : activeDiceMultiplier;
+  const activeStarAuraPlayerId =
+    starMovePlayerId ?? (activeStarBonus && currentPlayer ? currentPlayer.id : null);
 
   /* ===== SETUP SCREEN ===== */
   if (screen === 'SETUP') {
@@ -2375,6 +2737,9 @@ export default function App() {
         roadblockSelection={roadblockSelection}
         onSelectRoadblockSquare={handleSelectRoadblockSquare}
         rocketAnim={rocketAnim}
+        bombExplosionAnim={bombExplosionAnim}
+        starActivePlayerId={activeStarAuraPlayerId}
+        knockedPlayerIds={knockedPlayerIds}
         currentPlayerId={currentPlayer?.id ?? ''}
         highlightedPlayerId={highlightedPlayerId}
         isIntroOverview={isIntroOverview}
@@ -2848,6 +3213,8 @@ export default function App() {
                     disabled={turnPhase !== 'IDLE' || Boolean(currentPlayer.activeRocket)}
                     size={40}
                     isGamble={activeGambleDice}
+                    isMaster={isCurrentMasterDice}
+                    isStar={activeStarBonus}
                   />
                 </div>
 
@@ -2875,21 +3242,32 @@ export default function App() {
                   disabled={turnPhase !== 'IDLE' || Boolean(currentPlayer.activeRocket)}
                   className="relative inline-flex items-center justify-center gap-1 sm:gap-1.5 px-3 sm:px-5 py-2.5 sm:py-3 [@media(max-height:500px)]:py-2 rounded-2xl toy-btn-primary text-xs sm:text-base font-extrabold whitespace-nowrap"
                 >
-                  {(activeDiceMultiplier > 1 ||
+                  {(effectiveDiceMultiplier > 1 ||
                     activeGambleDice ||
+                    activeStarBonus ||
                     (currentPlayer.reverseDiceTurns ?? 0) > 0) && (
                     <span
                       className={`font-num absolute -top-2.5 -left-1.5 px-1.5 py-0.5 rounded-full border-2 border-white text-[10px] font-black leading-none shadow-sm whitespace-nowrap ${
-                        (currentPlayer.reverseDiceTurns ?? 0) > 0
+                        activeStarBonus
+                          ? 'bg-gradient-to-r from-fuchsia-600 to-amber-500 text-white'
+                          : isCurrentMasterDice
+                          ? 'bg-cyan-600 text-yellow-200'
+                          : (currentPlayer.reverseDiceTurns ?? 0) > 0
                           ? 'bg-indigo-600 text-white'
                           : 'bg-amber-400 text-[#78350F]'
                       }`}
                     >
-                      {(currentPlayer.reverseDiceTurns ?? 0) > 0
+                      {activeStarBonus
+                        ? isCurrentMasterDice
+                          ? '🌟5x+10!'
+                          : '🌟+10!'
+                        : isCurrentMasterDice
+                        ? '💎5ばい!'
+                        : (currentPlayer.reverseDiceTurns ?? 0) > 0
                         ? `⏪ぎゃく(${currentPlayer.reverseDiceTurns})`
                         : activeGambleDice
                         ? '🎰1か6!'
-                        : `${activeDiceMultiplier}ばい!`}
+                        : `${effectiveDiceMultiplier}ばい!`}
                     </span>
                   )}
                   <Dices className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
@@ -2933,9 +3311,11 @@ export default function App() {
           player={currentPlayer}
           landed={rollOverlayLanded}
           goalIndex={goalIndex}
-          multiplier={activeDiceMultiplier}
+          multiplier={rollOverlayMaster ? 5 : activeDiceMultiplier}
           isGamble={activeGambleDice}
           isReverse={rollOverlayReverse}
+          isStar={rollOverlayStar}
+          isMaster={rollOverlayMaster}
         />
       )}
 
@@ -2944,8 +3324,9 @@ export default function App() {
         <ItemModal
           player={currentPlayer}
           itemUsedThisTurn={itemUsedThisTurn}
-          multiplierActive={activeDiceMultiplier}
+          multiplierActive={effectiveDiceMultiplier}
           gambleActive={activeGambleDice}
+          starActive={activeStarBonus}
           canUseWarp={canUseWarpPickaxe}
           canUseRoadblock={canUseRoadblock}
           hasGatherTargets={hasGatherTargets}
@@ -3091,6 +3472,10 @@ export default function App() {
                           {p.activeRocket
                             ? ` · 🚀あと${p.activeRocket.turnsLeft}`
                             : ''}
+                          {(p.activeBombs?.length ?? 0) > 0
+                            ? ` · 💣あと${Math.min(...(p.activeBombs ?? []).map((b) => b.turnsLeft))}`
+                            : ''}
+                          {p.masterDicePending ? ' · 💎マスター(5ばい)' : ''}
                         </p>
                       </div>
                     </div>
@@ -3220,9 +3605,15 @@ export default function App() {
                   setShowItemModal(false);
                   setTargetItemMode(null);
                   setRocketAnim(null);
+                  setBombExplosionAnim(null);
                   setActiveDiceMultiplier(1);
                   setActiveGambleDice(false);
+                  setActiveStarBonus(false);
+                  setStarMovePlayerId(null);
+                  setKnockedPlayerIds([]);
                   setRollOverlayReverse(false);
+                  setRollOverlayStar(false);
+                  setRollOverlayMaster(false);
                   setItemUsedThisTurn(false);
                   setShowQuitConfirm(false);
                   setSavedGame(loadActiveGame());

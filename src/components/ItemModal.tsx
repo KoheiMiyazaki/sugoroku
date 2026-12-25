@@ -7,8 +7,9 @@ import { CharacterAvatar } from './CharacterAvatar';
 interface ItemModalProps {
   player: PlayerState;
   itemUsedThisTurn: boolean;
-  multiplierActive: 1 | 2 | 3;
+  multiplierActive: number;
   gambleActive: boolean;
+  starActive: boolean;
   canUseWarp: boolean;
   canUseRoadblock: boolean;
   hasGatherTargets: boolean;
@@ -21,6 +22,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   itemUsedThisTurn,
   multiplierActive,
   gambleActive,
+  starActive,
   canUseWarp,
   canUseRoadblock,
   hasGatherTargets,
@@ -53,6 +55,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     if (itemId === 'gamble_dice' && gambleActive) {
       return 'このターンは もう つかってるよ！';
     }
+    if (itemId === 'star' && starActive) {
+      return 'もう スターが 発動ちゅう！';
+    }
     if (itemId === 'warp_pickaxe' && !canUseWarp) {
       return 'えらべる マスが ないよ';
     }
@@ -62,7 +67,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     if (itemId === 'gather_whistle' && !hasGatherTargets) {
       return 'よべる おともだちが いないよ';
     }
-    if ((itemId === 'reverse_dice' || itemId === 'sleep_pillow') && !hasGatherTargets) {
+    if (
+      (itemId === 'reverse_dice' || itemId === 'sleep_pillow' || itemId === 'bomb') &&
+      !hasGatherTargets
+    ) {
       return 'えらべる おともだちが いないよ';
     }
     if (itemId === 'rocket' && player.activeRocket) {
@@ -121,7 +129,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           {(itemUsedThisTurn ||
             multiplierActive > 1 ||
             gambleActive ||
+            starActive ||
             (player.reverseDiceTurns ?? 0) > 0 ||
+            (player.activeBombs?.length ?? 0) > 0 ||
             player.activeRocket) && (
             <div className="space-y-1.5">
               {itemUsedThisTurn && (
@@ -129,15 +139,28 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   アイテムは 1ターンに 1つまで！（このターンは もう つかったよ）
                 </div>
               )}
+              {starActive && (
+                <div className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-yellow-100 via-pink-100 to-sky-100 border-2 border-fuchsia-400 text-xs sm:text-sm font-extrabold text-purple-900 text-center">
+                  🌟 スター発動ちゅう！（でめ＋10マス・むてきモード！）
+                </div>
+              )}
               {(player.reverseDiceTurns ?? 0) > 0 && (
                 <div className="px-3.5 py-2 rounded-2xl bg-indigo-100 border-2 border-indigo-400 text-xs sm:text-sm font-extrabold text-indigo-900 text-center">
                   ⏪ 逆サイコロちゅう！（あと {player.reverseDiceTurns}ターン ぎゃくに すすむよ）
                 </div>
               )}
+              {(player.activeBombs?.length ?? 0) > 0 && (
+                <div className="px-3.5 py-2 rounded-2xl bg-red-100 border-2 border-red-400 text-xs sm:text-sm font-extrabold text-red-900 text-center">
+                  💣 バクダンを もってるよ！（あと {Math.min(...(player.activeBombs ?? []).map((b) => b.turnsLeft))}ターンで ばくはつ！）
+                </div>
+              )}
               {multiplierActive > 1 && (
                 <div className="px-3.5 py-2 rounded-2xl bg-amber-100 border-2 border-amber-400 text-xs sm:text-sm font-extrabold text-amber-900 text-center">
-                  {multiplierActive === 3 ? '🥇' : '🥈'} このターンの サイコロは{' '}
-                  {multiplierActive}ばい！
+                  {multiplierActive === 5
+                    ? '💎 伝説のマスターサイコロ！（でめの 5ばい！）'
+                    : multiplierActive === 3
+                    ? '🥇 このターンの サイコロは 3ばい！'
+                    : '🥈 このターンの サイコロは 2ばい！'}
                 </div>
               )}
               {gambleActive && (

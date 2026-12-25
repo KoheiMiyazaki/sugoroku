@@ -18,7 +18,10 @@ export type GameEffectKind =
   | 'gamble'
   | 'rocket'
   | 'reverse'
-  | 'sleep';
+  | 'sleep'
+  | 'star'
+  | 'bomb'
+  | 'master';
 
 export interface ActiveGameEffect {
   id: number;
@@ -175,6 +178,27 @@ const EFFECT_THEME: Record<
     text: '#581C87',
     ray: 'rgba(147, 51, 234, 0.24)',
     glow: '0 12px 34px rgba(147, 51, 234, 0.4)',
+  },
+  star: {
+    bg: 'linear-gradient(125deg, #FEF08A 0%, #FBCFE8 34%, #BAE6FD 68%, #BBF7D0 100%)',
+    border: '#C026D3',
+    text: '#4A044E',
+    ray: 'rgba(236, 72, 153, 0.34)',
+    glow: '0 14px 40px rgba(192, 38, 211, 0.52)',
+  },
+  bomb: {
+    bg: 'linear-gradient(135deg, #FEE2E2 0%, #FDBA74 52%, #FEF08A 100%)',
+    border: '#DC2626',
+    text: '#7F1D1D',
+    ray: 'rgba(239, 68, 68, 0.38)',
+    glow: '0 14px 42px rgba(220, 38, 38, 0.56)',
+  },
+  master: {
+    bg: 'linear-gradient(135deg, #FEF9C3 0%, #A5F3FC 52%, #FDE68A 100%)',
+    border: '#0891B2',
+    text: '#164E63',
+    ray: 'rgba(8, 145, 178, 0.32)',
+    glow: '0 14px 40px rgba(8, 145, 178, 0.5)',
   },
 };
 
