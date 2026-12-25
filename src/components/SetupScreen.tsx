@@ -286,9 +286,48 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   <span>いろんな設定</span>
                 </button>
               </div>
-              <div className="w-full px-3 py-1.5 rounded-xl bg-white/80 border border-[#D5DEC6] text-center text-[11px] sm:text-xs font-extrabold text-[#5C6154] whitespace-nowrap">
-                ゴールは ピッタリ！（こえたら折り返し）
-              </div>
+            </div>
+          </div>
+
+          {/* Goal Rule Selector */}
+          <div className="pt-4 border-t border-[#E2EBD4] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <p className="text-xs font-extrabold text-[#5C6154]">ゴールの ルール</p>
+              <p className="text-[11px] sm:text-xs font-bold text-[#7A7F72]">
+                {settings.exactGoal
+                  ? 'ゴールを こえたら おりかえし！ピッタリとまろう'
+                  : 'ゴールを こえても そのまま ゴールイン！（おすすめ）'}
+              </p>
+            </div>
+            <div
+              className="grid grid-cols-2 gap-2 sm:w-auto shrink-0"
+              role="group"
+              aria-label="ゴールのルール"
+            >
+              <button
+                type="button"
+                aria-pressed={!settings.exactGoal}
+                onClick={() => onUpdateSettings({ exactGoal: false })}
+                className={`px-3.5 sm:px-4 py-2 rounded-2xl border-2 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 ${
+                  !settings.exactGoal
+                    ? 'bg-[#DCFCE7] border-[#22C55E] shadow-[0_3px_0_#16A34A] text-[#14532D]'
+                    : 'bg-white border-[#DFE5D2] text-[#5C6154] hover:bg-[#F8FAF3]'
+                }`}
+              >
+                🏁 超えてもOK
+              </button>
+              <button
+                type="button"
+                aria-pressed={settings.exactGoal}
+                onClick={() => onUpdateSettings({ exactGoal: true })}
+                className={`px-3.5 sm:px-4 py-2 rounded-2xl border-2 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 ${
+                  settings.exactGoal
+                    ? 'bg-[#FFF8DE] border-[#F59E0B] shadow-[0_3px_0_#D97706] text-[#78350F]'
+                    : 'bg-white border-[#DFE5D2] text-[#5C6154] hover:bg-[#F8FAF3]'
+                }`}
+              >
+                🎯 ピッタリのみ
+              </button>
             </div>
           </div>
         </section>

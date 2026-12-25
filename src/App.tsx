@@ -612,7 +612,10 @@ export default function App() {
     setFinishCount(savedGame.finishCount);
     setSettings({
       ...savedGame.settings,
-      exactGoal: true,
+      exactGoal:
+        typeof savedGame.settings.exactGoal === 'boolean'
+          ? savedGame.settings.exactGoal
+          : GAME_CONFIG.defaultSettings.exactGoal,
       itemRatios: { ...DEFAULT_ITEM_RATIOS, ...(savedGame.settings.itemRatios ?? {}) },
       squareRatios: {
         ...DEFAULT_SQUARE_RATIOS,
@@ -1524,13 +1527,17 @@ export default function App() {
               }
             }
             if (current >= goalIndex) {
-              bouncing = true;
-              overshoot = remaining;
-              const projectedEnd = Math.max(0, goalIndex - overshoot);
-              if (projectedEnd < startPos && mover.items.includes('charm')) {
-                charmStopsBounce = true;
+              if (settings.exactGoal) {
+                bouncing = true;
+                overshoot = remaining;
+                const projectedEnd = Math.max(0, goalIndex - overshoot);
+                if (projectedEnd < startPos && mover.items.includes('charm')) {
+                  charmStopsBounce = true;
+                }
+                continue;
               }
-              continue;
+              // 超えてもOK：ゴール到着時点でストップしてゴール判定へ
+              break;
             }
             current += 1;
             steps.push({ pos: current, isBounce: false });
@@ -1749,6 +1756,7 @@ export default function App() {
       triggerShake,
       settings.soundEnabled,
       settings.commentaryEnabled,
+      settings.exactGoal,
     ]
   );
 

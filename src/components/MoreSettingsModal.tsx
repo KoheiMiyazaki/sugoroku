@@ -69,6 +69,7 @@ export const MoreSettingsModal: React.FC<MoreSettingsModalProps> = ({
 
   const handleResetRecommended = () => {
     onUpdateSettings({
+      exactGoal: false,
       itemRatios: { ...DEFAULT_ITEM_RATIOS },
       squareRatios: { ...DEFAULT_SQUARE_RATIOS },
       maxWarpTunnels: DEFAULT_MAX_WARP_TUNNELS,
@@ -105,6 +106,50 @@ export const MoreSettingsModal: React.FC<MoreSettingsModalProps> = ({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto nice-scroll p-4 sm:p-5 space-y-6 bg-[#FFFDF7]">
+          {/* Section -1: Goal Rule */}
+          <section className="space-y-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-base font-extrabold text-[#2A2B25]">
+                🏁 ゴールの ルール
+              </h3>
+              <span className="text-xs font-bold text-[#5C6154]">
+                おすすめ：超えてもOK
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="ゴールのルール">
+              <button
+                type="button"
+                aria-pressed={!settings.exactGoal}
+                onClick={() => onUpdateSettings({ exactGoal: false })}
+                className={`p-3 rounded-2xl border-2 text-left transition-all active:scale-[0.98] ${
+                  !settings.exactGoal
+                    ? 'bg-[#DCFCE7] border-[#22C55E] shadow-[0_3px_0_#16A34A] text-[#14532D]'
+                    : 'bg-white border-[#DFE5D2] text-[#5C6154] hover:bg-[#F8FAF3]'
+                }`}
+              >
+                <div className="text-sm font-extrabold">🏁 超えてもOK</div>
+                <div className="text-[11px] font-bold opacity-85 mt-0.5">
+                  こえたら そのままゴール
+                </div>
+              </button>
+              <button
+                type="button"
+                aria-pressed={settings.exactGoal}
+                onClick={() => onUpdateSettings({ exactGoal: true })}
+                className={`p-3 rounded-2xl border-2 text-left transition-all active:scale-[0.98] ${
+                  settings.exactGoal
+                    ? 'bg-[#FFF8DE] border-[#F59E0B] shadow-[0_3px_0_#D97706] text-[#78350F]'
+                    : 'bg-white border-[#DFE5D2] text-[#5C6154] hover:bg-[#F8FAF3]'
+                }`}
+              >
+                <div className="text-sm font-extrabold">🎯 ピッタリのみ</div>
+                <div className="text-[11px] font-bold opacity-85 mt-0.5">
+                  こえたら おりかえし
+                </div>
+              </button>
+            </div>
+          </section>
+
           {/* Section 0: Max Warp Tunnels */}
           <section className="space-y-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

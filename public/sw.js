@@ -1,5 +1,5 @@
 /* 実況すごろく！ - Service Worker (強制クリーン更新対応) */
-const CACHE_VERSION = 'sugoroku-cache-v1.13.0';
+const CACHE_VERSION = 'sugoroku-cache-v1.13.1';
 const CORE_ASSETS = [
   './',
   './index.html',

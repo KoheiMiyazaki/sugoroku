@@ -44,13 +44,30 @@ export function savePlayers(players: PlayerConfig[]): void {
   safeWrite(KEYS.players, players);
 }
 
+const GOAL_DEFAULT_V2_KEY = `${GAME_CONFIG.storageKeyPrefix}goal_default_v2`;
+
 export function loadSettings(): GameSettings {
   const stored = safeRead<Partial<GameSettings>>(KEYS.settings, {});
+  let exactGoal =
+    typeof stored.exactGoal === 'boolean'
+      ? stored.exactGoal
+      : GAME_CONFIG.defaultSettings.exactGoal;
+
+  // 旧バージョンでは exactGoal: true が強制保存されていたため、初回のみ新デフォルト(超えてもOK)へ移行
+  try {
+    if (!window.localStorage.getItem(GOAL_DEFAULT_V2_KEY)) {
+      exactGoal = GAME_CONFIG.defaultSettings.exactGoal;
+      window.localStorage.setItem(GOAL_DEFAULT_V2_KEY, '1');
+    }
+  } catch {
+    // プライベートモード等はデフォルト値で安全に継続
+  }
+
   return {
     ...GAME_CONFIG.defaultSettings,
     ...stored,
     commentaryEnabled: stored.commentaryEnabled ?? true,
-    exactGoal: true,
+    exactGoal,
     itemRatios: {
       ...GAME_CONFIG.defaultSettings.itemRatios,
       ...(stored.itemRatios ?? {}),
@@ -93,7 +110,10 @@ export function loadActiveGame(): SavedGameState | null {
     settings: {
       ...GAME_CONFIG.defaultSettings,
       ...(saved.settings ?? {}),
-      exactGoal: true,
+      exactGoal:
+        typeof saved.settings?.exactGoal === 'boolean'
+          ? saved.settings.exactGoal
+          : GAME_CONFIG.defaultSettings.exactGoal,
       itemRatios: {
         ...GAME_CONFIG.defaultSettings.itemRatios,
         ...(saved.settings?.itemRatios ?? {}),

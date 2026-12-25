@@ -212,7 +212,7 @@ export const GAME_CONFIG = {
   defaultSettings: {
     soundEnabled: true,
     commentaryEnabled: true,
-    exactGoal: true,
+    exactGoal: false,
     courseId: 'standard',
     itemRatios: { ...DEFAULT_ITEM_RATIOS },
     squareRatios: { ...DEFAULT_SQUARE_RATIOS },
@@ -1551,7 +1551,7 @@ export function generateBoard(
           index: i,
           type: 'normal',
           title: 'もうすぐゴール！',
-          description: 'ゴールは めのまえ！ピッタリ ねらおう。',
+          description: 'ゴールは めのまえ！がんばろう。',
           emoji: '✨',
         });
       }
