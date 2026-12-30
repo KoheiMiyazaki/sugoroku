@@ -33,6 +33,7 @@ import {
 } from './components/TargetPlayerModal';
 import { TurnCutIn } from './components/TurnCutIn';
 import {
+  BALL_VARIANTS,
   CHARACTER_DATA,
   DEFAULT_ITEM_RATIOS,
   DEFAULT_MAX_WARP_TUNNELS,
@@ -50,6 +51,8 @@ import type {
   ActiveBomb,
   ActiveEventModal,
   AppScreen,
+  BallAnimState,
+  BallHitRecord,
   BoardSquare,
   BombExplosionAffected,
   BombExplosionAnimState,
@@ -57,6 +60,8 @@ import type {
   ItemId,
   PlayerConfig,
   PlayerState,
+  Puddle,
+  PuddleSelectionState,
   QuizDifficulty,
   Roadblock,
   RoadblockSelectionState,
@@ -132,6 +137,68 @@ function findNextPlayableIndex(
   return { nextIndex: fromIndex, wrapped: false };
 }
 
+function rollCharmCharges(): number {
+  return 1 + Math.floor(Math.random() * 3); // 1〜3回（プレイヤーには見せない）
+}
+
+function getSyncedCharmCharges(
+  player: Pick<PlayerState, 'items' | 'charmCharges'>
+): number[] {
+  const charmCount = player.items.filter((it) => it === 'charm').length;
+  const raw = Array.isArray(player.charmCharges)
+    ? player.charmCharges
+        .filter((n) => typeof n === 'number' && Number.isFinite(n) && n >= 1)
+        .map((n) => Math.max(1, Math.min(3, Math.round(n))))
+    : [];
+  if (raw.length === charmCount) return raw;
+  if (raw.length > charmCount) return raw.slice(0, charmCount);
+  return [
+    ...raw,
+    ...Array.from({ length: charmCount - raw.length }, () => rollCharmCharges()),
+  ];
+}
+
+function getTotalCharmCharges(
+  player: Pick<PlayerState, 'items' | 'charmCharges'>
+): number {
+  return getSyncedCharmCharges(player).reduce((sum, n) => sum + n, 0);
+}
+
+function consumeOneCharmCharge(
+  player: PlayerState
+): { player: PlayerState; broke: boolean } {
+  const charges = getSyncedCharmCharges(player);
+  if (charges.length === 0) {
+    return { player, broke: false };
+  }
+  const [first, ...rest] = charges;
+  if (first > 1) {
+    return {
+      player: {
+        ...player,
+        charmCharges: [first - 1, ...rest],
+      },
+      broke: false,
+    };
+  }
+  const charmIdx = player.items.indexOf('charm');
+  const nextItems =
+    charmIdx === -1
+      ? player.items
+      : [
+          ...player.items.slice(0, charmIdx),
+          ...player.items.slice(charmIdx + 1),
+        ];
+  return {
+    player: {
+      ...player,
+      items: nextItems,
+      charmCharges: rest,
+    },
+    broke: true,
+  };
+}
+
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('SETUP');
   const [playerConfigs, setPlayerConfigs] = useState<PlayerConfig[]>(() =>
@@ -150,6 +217,7 @@ export default function App() {
   const [players, setPlayers] = useState<PlayerState[]>([]);
   const [warpTunnels, setWarpTunnels] = useState<WarpTunnel[]>([]);
   const [roadblocks, setRoadblocks] = useState<Roadblock[]>([]);
+  const [puddles, setPuddles] = useState<Puddle[]>([]);
   const [activeDiceMultiplier, setActiveDiceMultiplier] = useState<number>(1);
   const [activeGambleDice, setActiveGambleDice] = useState<boolean>(false);
   const [activeStarBonus, setActiveStarBonus] = useState<boolean>(false);
@@ -162,6 +230,8 @@ export default function App() {
   );
   const [roadblockSelection, setRoadblockSelection] =
     useState<RoadblockSelectionState | null>(null);
+  const [puddleSelection, setPuddleSelection] =
+    useState<PuddleSelectionState | null>(null);
   const [targetItemMode, setTargetItemMode] = useState<TargetItemMode | null>(
     null
   );
@@ -170,6 +240,9 @@ export default function App() {
   const [bombExplosionAnim, setBombExplosionAnim] =
     useState<BombExplosionAnimState | null>(null);
   const bombAnimTimerRef = useRef<number | null>(null);
+  const [ballAnim, setBallAnim] = useState<BallAnimState | null>(null);
+  const ballPlayersRef = useRef<PlayerState[]>([]);
+  const ballProcessedIdsRef = useRef<Set<string>>(new Set());
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
   const [roundNumber, setRoundNumber] = useState(1);
   const [finishCount, setFinishCount] = useState(0);
@@ -358,6 +431,7 @@ export default function App() {
       board,
       warpTunnels,
       roadblocks,
+      puddles,
       currentPlayerIndex,
       roundNumber,
       finishCount,
@@ -372,6 +446,7 @@ export default function App() {
     board,
     warpTunnels,
     roadblocks,
+    puddles,
     currentPlayerIndex,
     roundNumber,
     finishCount,
@@ -492,6 +567,7 @@ export default function App() {
         turnsTaken: 0,
         quizSolved: 0,
         items: [],
+        charmCharges: [],
         activeRocket: null,
         reverseDiceTurns: 0,
         activeBombs: [],
@@ -501,6 +577,7 @@ export default function App() {
       setPlayers(freshPlayers);
       setWarpTunnels([]);
       setRoadblocks([]);
+      setPuddles([]);
       setActiveDiceMultiplier(1);
       setActiveGambleDice(false);
       setActiveStarBonus(false);
@@ -511,8 +588,11 @@ export default function App() {
       setTargetItemMode(null);
       setRocketAnim(null);
       setBombExplosionAnim(null);
+      setBallAnim(null);
+      ballProcessedIdsRef.current.clear();
       setWarpSelection(null);
       setRoadblockSelection(null);
+      setPuddleSelection(null);
       setCurrentPlayerIndex(0);
       setRoundNumber(1);
       setFinishCount(0);
@@ -579,22 +659,30 @@ export default function App() {
     );
     setBoard(migratedBoard);
     setPlayers(
-      savedGame.players.map((p, idx) => ({
-        ...p,
-        name:
-          p.name.trim().slice(0, GAME_CONFIG.maxPlayerNameLength) || `P${idx + 1}`,
-        items: Array.isArray(p.items) ? p.items : [],
-        activeRocket: p.activeRocket ?? null,
-        reverseDiceTurns:
-          typeof p.reverseDiceTurns === 'number' && Number.isFinite(p.reverseDiceTurns)
-            ? Math.max(0, Math.round(p.reverseDiceTurns))
-            : 0,
-        activeBombs: Array.isArray(p.activeBombs) ? p.activeBombs : [],
-        masterDicePending: Boolean(p.masterDicePending),
-      }))
+      savedGame.players.map((p, idx) => {
+        const safeItems = Array.isArray(p.items) ? p.items : [];
+        return {
+          ...p,
+          name:
+            p.name.trim().slice(0, GAME_CONFIG.maxPlayerNameLength) || `P${idx + 1}`,
+          items: safeItems,
+          charmCharges: getSyncedCharmCharges({
+            items: safeItems,
+            charmCharges: p.charmCharges,
+          }),
+          activeRocket: p.activeRocket ?? null,
+          reverseDiceTurns:
+            typeof p.reverseDiceTurns === 'number' && Number.isFinite(p.reverseDiceTurns)
+              ? Math.max(0, Math.round(p.reverseDiceTurns))
+              : 0,
+          activeBombs: Array.isArray(p.activeBombs) ? p.activeBombs : [],
+          masterDicePending: Boolean(p.masterDicePending),
+        };
+      })
     );
     setWarpTunnels(Array.isArray(savedGame.warpTunnels) ? savedGame.warpTunnels : []);
     setRoadblocks(Array.isArray(savedGame.roadblocks) ? savedGame.roadblocks : []);
+    setPuddles(Array.isArray(savedGame.puddles) ? savedGame.puddles : []);
     setActiveDiceMultiplier(1);
     setActiveGambleDice(false);
     setActiveStarBonus(false);
@@ -605,8 +693,11 @@ export default function App() {
     setTargetItemMode(null);
     setRocketAnim(null);
     setBombExplosionAnim(null);
+    setBallAnim(null);
+    ballProcessedIdsRef.current.clear();
     setWarpSelection(null);
     setRoadblockSelection(null);
+    setPuddleSelection(null);
     setCurrentPlayerIndex(savedGame.currentPlayerIndex);
     setRoundNumber(savedGame.roundNumber);
     setFinishCount(savedGame.finishCount);
@@ -660,10 +751,13 @@ export default function App() {
       setStarMovePlayerId(null);
       setKnockedPlayerIds([]);
       setBombExplosionAnim(null);
+      setBallAnim(null);
+      ballProcessedIdsRef.current.clear();
       setItemUsedThisTurn(false);
       setShowItemModal(false);
       setWarpSelection(null);
       setRoadblockSelection(null);
+      setPuddleSelection(null);
       if (!resultsRecordedRef.current) {
         resultsRecordedRef.current = true;
         const updated = recordGameResults(finalPlayers);
@@ -707,6 +801,7 @@ export default function App() {
         setTargetItemMode(null);
         setWarpSelection(null);
         setRoadblockSelection(null);
+        setPuddleSelection(null);
 
         const computeRankAndSteps = (list: PlayerState[], player: PlayerState) => {
           const ordered = [...list].sort((a, b) => {
@@ -739,6 +834,8 @@ export default function App() {
         let roundsToAdd = 0;
         const skippedNames: string[] = [];
         const skippedMasterNames: string[] = [];
+        const charmBlockedSkipNames: string[] = [];
+        let charmBlockedSkipBroke = false;
 
         // Loop to handle rest / skipTurns automatically with clear message
         const maxGuard = Math.max(8, workingPlayers.length * 6);
@@ -748,6 +845,21 @@ export default function App() {
           idx = nextIndex;
 
           if (workingPlayers[idx].skipTurns > 0) {
+            if (
+              !workingPlayers[idx].masterDicePending &&
+              workingPlayers[idx].items.includes('charm')
+            ) {
+              charmBlockedSkipNames.push(workingPlayers[idx].name);
+              const { player: afterCharm, broke } = consumeOneCharmCharge(
+                workingPlayers[idx]
+              );
+              if (broke) charmBlockedSkipBroke = true;
+              workingPlayers = workingPlayers.map((p, i) =>
+                i === idx ? { ...afterCharm, skipTurns: 0 } : p
+              );
+              setPlayers(workingPlayers);
+              break;
+            }
             const skippedName = workingPlayers[idx].name;
             if (!skippedNames.includes(skippedName)) {
               skippedNames.push(skippedName);
@@ -782,18 +894,9 @@ export default function App() {
             const hasCharm = incomingPlayer.items.includes('charm');
 
             if (wouldMoveBackward && hasCharm) {
-              const charmIdx = incomingPlayer.items.indexOf('charm');
-              const nextItems =
-                charmIdx === -1
-                  ? incomingPlayer.items
-                  : [
-                      ...incomingPlayer.items.slice(0, charmIdx),
-                      ...incomingPlayer.items.slice(charmIdx + 1),
-                    ];
+              const { player: afterCharm, broke } = consumeOneCharmCharge(incomingPlayer);
               workingPlayers = workingPlayers.map((p, i) =>
-                i === idx
-                  ? { ...p, items: nextItems, activeRocket: null }
-                  : p
+                i === idx ? { ...afterCharm, activeRocket: null } : p
               );
               setPlayers(workingPlayers);
               setCurrentPlayerIndex(idx);
@@ -806,7 +909,7 @@ export default function App() {
                 {
                   kind: 'charm',
                   emoji: '🧿',
-                  label: 'おまもり 発動！',
+                  label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
                   sublabel: `${incomingPlayer.name} の ロケットこうたいを ガード！`,
                   confetti: true,
                   speedLines: true,
@@ -975,6 +1078,7 @@ export default function App() {
                 const backSteps = 3 + Math.floor(Math.random() * 6); // 3〜8マス（プレイヤーごとにランダム）
                 const canGuard = p.position > 0 && p.items.includes('charm');
                 if (canGuard) {
+                  const { player: afterCharm, broke } = consumeOneCharmCharge(p);
                   affected.push({
                     playerId: p.id,
                     name: p.name,
@@ -982,11 +1086,9 @@ export default function App() {
                     toPos: p.position,
                     backSteps,
                     blockedByCharm: true,
+                    charmBroke: broke,
                   });
-                  return {
-                    ...p,
-                    items: consumeOneItem(p.items, 'charm'),
-                  };
+                  return afterCharm;
                 }
                 const toPos = Math.max(0, p.position - backSteps);
                 affected.push({
@@ -1022,17 +1124,32 @@ export default function App() {
             };
             setBombExplosionAnim(expAnim);
             const victimNames = affected
-              .filter((a) => !a.blockedByCharm)
+              .filter((a) => !a.blockedByCharm && a.fromPos !== a.toPos)
               .map((a) => a.name);
+            const guardedNames = affected
+              .filter((a) => a.blockedByCharm)
+              .map((a) => a.name);
+            const brokeNames = affected
+              .filter((a) => a.blockedByCharm && a.charmBroke)
+              .map((a) => a.name);
+            const brokeNote =
+              brokeNames.length > 0
+                ? `（${brokeNames.join('・')} の おまもりが こわれた！）`
+                : '';
+            const bombSublabel =
+              victimNames.length > 0 && guardedNames.length > 0
+                ? `${victimNames.join('・')} が ふきとばされた！（${guardedNames.join('・')} は おまもりで ガード！）${brokeNote}`
+                : victimNames.length > 0
+                ? `${victimNames.join('・')} が ふきとばされた！`
+                : guardedNames.length > 0
+                ? `${guardedNames.join('・')} が おまもりで ガードした！${brokeNote}`
+                : 'なんとか だいじょうぶだった！';
             triggerEffect(
               {
                 kind: 'bomb',
                 emoji: '💥',
                 label: 'ドカーン！バクダンばくはつ！',
-                sublabel:
-                  victimNames.length > 0
-                    ? `${victimNames.join('・')} が ふきとばされた！`
-                    : 'おまもりで ガードした！',
+                sublabel: bombSublabel,
                 confetti: false,
                 speedLines: true,
                 flash: true,
@@ -1088,7 +1205,24 @@ export default function App() {
         setFocusTrigger((n) => n + 1);
         setTurnPhase('IDLE');
         const meta = computeRankAndSteps(workingPlayers, workingPlayers[idx]);
-        if (someoneSkipped) {
+        if (charmBlockedSkipNames.length > 0) {
+          soundFX.charm(settings.soundEnabled);
+          triggerShake();
+          triggerEffect(
+            {
+              kind: 'charm',
+              emoji: '🧿',
+              label: charmBlockedSkipBroke
+                ? 'おまもりが こわれた！'
+                : 'おまもり 発動！',
+              sublabel: `${charmBlockedSkipNames.join('・')} は おやすみを ガード！`,
+              confetti: true,
+              speedLines: true,
+              flash: true,
+            },
+            1550
+          );
+        } else if (someoneSkipped) {
           const isMasterWait = skippedMasterNames.length > 0;
           triggerEffect(
             {
@@ -1143,7 +1277,12 @@ export default function App() {
 
   // Handle arriving on a square after movement finishes
   const handleLandOnSquare = useCallback(
-    (updatedPlayers: PlayerState[], playerIndex: number, isFromEvent = false) => {
+    (
+      updatedPlayers: PlayerState[],
+      playerIndex: number,
+      isFromEvent = false,
+      skipPuddle = false
+    ) => {
       const p = updatedPlayers[playerIndex];
       const square = board[p.position];
       if (!square) {
@@ -1219,6 +1358,62 @@ export default function App() {
         return;
       }
 
+      // Check placed Puddle trap (2 turns rest; omamori prevents; puddle disappears when anyone stops!)
+      if (!skipPuddle) {
+        const puddle = puddles.find((pd) => pd.squareIndex === p.position);
+        if (puddle) {
+          setPuddles((prev) => prev.filter((pd) => pd.id !== puddle.id));
+          setTurnPhase('MOVING');
+          if (p.items.includes('charm')) {
+            const { player: afterCharm, broke } = consumeOneCharmCharge(p);
+            const shieldedList = updatedPlayers.map((pl, i) =>
+              i === playerIndex ? afterCharm : pl
+            );
+            setPlayers(shieldedList);
+            soundFX.charm(settings.soundEnabled);
+            triggerShake();
+            triggerEffect(
+              {
+                kind: 'charm',
+                emoji: '🧿',
+                label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
+                sublabel: `${p.name} は 水たまりの 2回やすみを ガード！（水たまりは きえたよ）`,
+                confetti: true,
+                speedLines: true,
+                flash: true,
+              },
+              1550
+            );
+            schedule(() => {
+              handleLandOnSquare(shieldedList, playerIndex, isFromEvent, true);
+            }, 1250);
+            return;
+          }
+
+          const restedList = updatedPlayers.map((pl, i) =>
+            i === playerIndex ? { ...pl, skipTurns: pl.skipTurns + 2 } : pl
+          );
+          setPlayers(restedList);
+          soundFX.puddleSplash(settings.soundEnabled);
+          triggerShake();
+          triggerEffect(
+            {
+              kind: 'puddle',
+              emoji: '💦',
+              label: 'ざっぱーん！水たまり！',
+              sublabel: `${p.name} は 2かい おやすみ！（水たまりは きえたよ）`,
+              speedLines: true,
+              flash: true,
+            },
+            1650
+          );
+          schedule(() => {
+            advanceTurn(restedList, false);
+          }, 1500);
+          return;
+        }
+      }
+
       // Check Warp Tunnel entrance (latest tunnel on this square wins; exit effect NOT triggered)
       if (!isFromEvent) {
         const tunnel = [...warpTunnels]
@@ -1227,13 +1422,9 @@ export default function App() {
         if (tunnel) {
           // おまもり自動発動：後ろに戻るワープを防ぐ！
           if (tunnel.toIndex < p.position && p.items.includes('charm')) {
-            const charmIdx = p.items.indexOf('charm');
-            const nextItems =
-              charmIdx === -1
-                ? p.items
-                : [...p.items.slice(0, charmIdx), ...p.items.slice(charmIdx + 1)];
+            const { player: afterCharm, broke } = consumeOneCharmCharge(p);
             const shieldedList = updatedPlayers.map((pl, i) =>
-              i === playerIndex ? { ...pl, items: nextItems } : pl
+              i === playerIndex ? afterCharm : pl
             );
             setPlayers(shieldedList);
             setTurnPhase('MOVING');
@@ -1243,7 +1434,7 @@ export default function App() {
               {
                 kind: 'charm',
                 emoji: '🧿',
-                label: 'おまもり 発動！',
+                label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
                 sublabel: `${p.name} の うしろワープを ガード！`,
                 confetti: true,
                 speedLines: true,
@@ -1392,9 +1583,18 @@ export default function App() {
       } else if (square.type === 'item') {
         const grantedItemId = pickRandomItemId(settings.itemRatios);
         const grantedItem = getItemById(grantedItemId);
-        const updatedWithItem = updatedPlayers.map((pl, i) =>
-          i === playerIndex ? { ...pl, items: [...pl.items, grantedItemId] } : pl
-        );
+        const updatedWithItem = updatedPlayers.map((pl, i) => {
+          if (i !== playerIndex) return pl;
+          const nextItems = [...pl.items, grantedItemId];
+          if (grantedItemId === 'charm') {
+            return {
+              ...pl,
+              items: nextItems,
+              charmCharges: [...getSyncedCharmCharges(pl), rollCharmCharges()],
+            };
+          }
+          return { ...pl, items: nextItems };
+        });
         setPlayers(updatedWithItem);
         soundFX.itemGet(settings.soundEnabled);
         triggerEffect(
@@ -1433,6 +1633,7 @@ export default function App() {
     [
       board,
       goalIndex,
+      puddles,
       warpTunnels,
       advanceTurn,
       finishGameAndShowResults,
@@ -1470,16 +1671,11 @@ export default function App() {
         startPos > 0 &&
         mover.items.includes('charm')
       ) {
-        const charmIdx = mover.items.indexOf('charm');
-        const nextItems =
-          charmIdx === -1
-            ? mover.items
-            : [
-                ...mover.items.slice(0, charmIdx),
-                ...mover.items.slice(charmIdx + 1),
-              ];
+        const { player: afterCharm, broke } = consumeOneCharmCharge(mover);
         const shielded = basePlayers.map((pl, i) =>
-          i === playerIndex ? { ...pl, items: nextItems } : pl
+          i === playerIndex
+            ? { ...afterCharm, reverseDiceTurns: 0 }
+            : pl
         );
         setTurnPhase('MOVING');
         setPlayers(shielded);
@@ -1489,7 +1685,7 @@ export default function App() {
           {
             kind: 'charm',
             emoji: '🧿',
-            label: 'おまもり 発動！',
+            label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
             sublabel: `${mover.name} の ぎゃくすすみを ガード！`,
             confetti: true,
             speedLines: true,
@@ -1510,6 +1706,9 @@ export default function App() {
       let blockedAtPos = startPos;
       let charmStopsBounce = false;
 
+      let remainingCharms = getTotalCharmCharges(mover);
+      const brokenRoadblocks: { rbId: string; squareIndex: number; stepIdx: number }[] = [];
+
       if (delta > 0) {
         let current = startPos;
         let remaining = delta;
@@ -1517,13 +1716,26 @@ export default function App() {
 
         while (remaining > 0) {
           if (!bouncing) {
-            // スター無敵モード中は行き止まりも突破！
+            // スター無敵モード中は行き止まりも突破！おまもり持ちも1つ使って突破！
             if (!isStarInvincible) {
-              const rb = roadblocks.find((r) => r.squareIndex === current);
+              const rb = roadblocks.find(
+                (r) =>
+                  r.squareIndex === current &&
+                  !brokenRoadblocks.some((b) => b.rbId === r.id)
+              );
               if (rb) {
-                hitRoadblock = rb;
-                blockedAtPos = current;
-                break;
+                if (remainingCharms > 0) {
+                  remainingCharms -= 1;
+                  brokenRoadblocks.push({
+                    rbId: rb.id,
+                    squareIndex: current,
+                    stepIdx: steps.length - 1,
+                  });
+                } else {
+                  hitRoadblock = rb;
+                  blockedAtPos = current;
+                  break;
+                }
               }
             }
             if (current >= goalIndex) {
@@ -1531,8 +1743,9 @@ export default function App() {
                 bouncing = true;
                 overshoot = remaining;
                 const projectedEnd = Math.max(0, goalIndex - overshoot);
-                if (projectedEnd < startPos && mover.items.includes('charm')) {
+                if (projectedEnd < startPos && remainingCharms > 0) {
                   charmStopsBounce = true;
+                  remainingCharms -= 1;
                 }
                 continue;
               }
@@ -1594,6 +1807,39 @@ export default function App() {
       let bounceNotified = false;
       const knockedByStarSet = new Set<string>();
 
+      const startBreaks = brokenRoadblocks.filter((b) => b.stepIdx === -1);
+      let startDelay = 0;
+      if (startBreaks.length > 0) {
+        let afterBreakPlayer = mover;
+        let anyBroke = false;
+        startBreaks.forEach(() => {
+          const res = consumeOneCharmCharge(afterBreakPlayer);
+          afterBreakPlayer = res.player;
+          if (res.broke) anyBroke = true;
+        });
+        const rbIds = new Set(startBreaks.map((b) => b.rbId));
+        latestPlayers = latestPlayers.map((pl, i) =>
+          i === playerIndex ? afterBreakPlayer : pl
+        );
+        setPlayers(latestPlayers);
+        setRoadblocks((prev) => prev.filter((r) => !rbIds.has(r.id)));
+        soundFX.charm(settings.soundEnabled);
+        triggerShake();
+        triggerEffect(
+          {
+            kind: 'charm',
+            emoji: '🧿',
+            label: anyBroke ? 'おまもりが こわれた！' : 'おまもり 発動！',
+            sublabel: `${mover.name} が 行き止まりを とっぱ！`,
+            confetti: true,
+            speedLines: true,
+            flash: true,
+          },
+          1300
+        );
+        startDelay = 700;
+      }
+
       steps.forEach((step, idx) => {
         schedule(() => {
           if (step.isBounce && !bounceNotified) {
@@ -1618,9 +1864,21 @@ export default function App() {
           const newlyKnockedIds: string[] = [];
           const bumpedNames: string[] = [];
           const guardedNames: string[] = [];
+          const brokeGuardNames: string[] = [];
+          const stepBreaks = brokenRoadblocks.filter((b) => b.stepIdx === idx);
+          let stepBreakAnyBroke = false;
 
           latestPlayers = latestPlayers.map((pl, i) => {
             if (i === playerIndex) {
+              if (stepBreaks.length > 0) {
+                let nextPl = { ...pl, position: step.pos };
+                stepBreaks.forEach(() => {
+                  const res = consumeOneCharmCharge(nextPl);
+                  nextPl = res.player;
+                  if (res.broke) stepBreakAnyBroke = true;
+                });
+                return nextPl;
+              }
               return { ...pl, position: step.pos };
             }
             if (
@@ -1633,7 +1891,9 @@ export default function App() {
               knockedByStarSet.add(pl.id);
               if (pl.position > 0 && pl.items.includes('charm')) {
                 guardedNames.push(pl.name);
-                return { ...pl, items: consumeOneItem(pl.items, 'charm') };
+                const res = consumeOneCharmCharge(pl);
+                if (res.broke) brokeGuardNames.push(pl.name);
+                return res.player;
               }
               if (pl.position > 0) {
                 bumpedNames.push(pl.name);
@@ -1646,8 +1906,33 @@ export default function App() {
 
           setPlayers(latestPlayers);
 
-          if (newlyKnockedIds.length > 0) {
+          const starBrokeNote =
+            brokeGuardNames.length > 0
+              ? `（${brokeGuardNames.join('・')} の おまもりが こわれた！）`
+              : '';
+
+          if (stepBreaks.length > 0) {
+            const rbIds = new Set(stepBreaks.map((b) => b.rbId));
+            setRoadblocks((prev) => prev.filter((r) => !rbIds.has(r.id)));
+            soundFX.charm(settings.soundEnabled);
+            triggerShake();
+            triggerEffect(
+              {
+                kind: 'charm',
+                emoji: '🧿',
+                label: stepBreakAnyBroke ? 'おまもりが こわれた！' : 'おまもり 発動！',
+                sublabel: `${mover.name} が 行き止まりを とっぱ！`,
+                confetti: true,
+                speedLines: true,
+                flash: true,
+              },
+              1300
+            );
+          } else if (newlyKnockedIds.length > 0) {
             soundFX.starBump(settings.soundEnabled);
+            if (guardedNames.length > 0) {
+              schedule(() => soundFX.charm(settings.soundEnabled), 180);
+            }
             triggerShake();
             setKnockedPlayerIds((prev) => [...prev, ...newlyKnockedIds]);
             schedule(() => {
@@ -1660,10 +1945,13 @@ export default function App() {
                 kind: 'star',
                 emoji: '🌟',
                 label: 'はじきとばした！',
-                sublabel: `${bumpedNames.join('・')} が 3マスうしろへ！`,
+                sublabel:
+                  guardedNames.length > 0
+                    ? `${bumpedNames.join('・')} が 3マスうしろへ！（${guardedNames.join('・')} は おまもりで ガード！）${starBrokeNote}`
+                    : `${bumpedNames.join('・')} が 3マスうしろへ！`,
                 speedLines: true,
               },
-              950
+              1050
             );
           } else if (guardedNames.length > 0) {
             soundFX.charm(settings.soundEnabled);
@@ -1671,11 +1959,19 @@ export default function App() {
               {
                 kind: 'charm',
                 emoji: '🧿',
-                label: 'おまもり 発動！',
-                sublabel: `${guardedNames.join('・')} が スターを ガード！`,
+                label:
+                  brokeGuardNames.length === guardedNames.length
+                    ? 'おまもりが こわれた！'
+                    : 'おまもり 発動！',
+                sublabel:
+                  brokeGuardNames.length > 0 && brokeGuardNames.length < guardedNames.length
+                    ? `${guardedNames.join('・')} が スターを ガード！${starBrokeNote}`
+                    : `${guardedNames.join('・')} が スターを ガード！`,
+                confetti: true,
                 speedLines: true,
+                flash: true,
               },
-              950
+              1100
             );
           }
 
@@ -1707,16 +2003,11 @@ export default function App() {
               return;
             }
             if (charmStopsBounce) {
-              const charmIdx = latestPlayers[playerIndex].items.indexOf('charm');
-              const nextItems =
-                charmIdx === -1
-                  ? latestPlayers[playerIndex].items
-                  : [
-                      ...latestPlayers[playerIndex].items.slice(0, charmIdx),
-                      ...latestPlayers[playerIndex].items.slice(charmIdx + 1),
-                    ];
+              const { player: afterCharm, broke } = consumeOneCharmCharge(
+                latestPlayers[playerIndex]
+              );
               const shielded = latestPlayers.map((pl, i) =>
-                i === playerIndex ? { ...pl, items: nextItems } : pl
+                i === playerIndex ? afterCharm : pl
               );
               schedule(() => {
                 setPlayers(shielded);
@@ -1726,7 +2017,7 @@ export default function App() {
                   {
                     kind: 'charm',
                     emoji: '🧿',
-                    label: 'おまもり 発動！',
+                    label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
                     sublabel: `${mover.name} が もどるのを ガード！`,
                     confetti: true,
                     speedLines: true,
@@ -1744,7 +2035,7 @@ export default function App() {
               handleLandOnSquare(latestPlayers, playerIndex, isFromEvent);
             }, 240);
           }
-        }, (idx + 1) * stepDelay);
+        }, startDelay + (idx + 1) * stepDelay);
       });
     },
     [
@@ -1908,6 +2199,7 @@ export default function App() {
       targetItemMode ||
       warpSelection ||
       roadblockSelection ||
+      puddleSelection ||
       currentPlayer?.activeRocket
     ) {
       return;
@@ -1929,6 +2221,7 @@ export default function App() {
     targetItemMode,
     warpSelection,
     roadblockSelection,
+    puddleSelection,
     currentPlayer?.activeRocket,
     handleRollDice,
   ]);
@@ -2008,10 +2301,9 @@ export default function App() {
         currentPlayer.position > 0 &&
         currentPlayer.items.includes('charm')
       ) {
+        const { player: afterCharm, broke } = consumeOneCharmCharge(currentPlayer);
         const updated = players.map((p, i) =>
-          i === currentPlayerIndex
-            ? { ...p, items: consumeOneItem(p.items, 'charm') }
-            : p
+          i === currentPlayerIndex ? afterCharm : p
         );
         setPlayers(updated);
         soundFX.charm(settings.soundEnabled);
@@ -2020,7 +2312,7 @@ export default function App() {
           {
             kind: 'charm',
             emoji: '🧿',
-            label: 'おまもり 発動！',
+            label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
             sublabel: `${currentPlayer.name} の もどるのを ガード！`,
             confetti: true,
             speedLines: true,
@@ -2041,6 +2333,29 @@ export default function App() {
     }
 
     if (ev.square.type === 'rest') {
+      if (currentPlayer.items.includes('charm')) {
+        const { player: afterCharm, broke } = consumeOneCharmCharge(currentPlayer);
+        const updated = players.map((p, i) =>
+          i === currentPlayerIndex ? afterCharm : p
+        );
+        setPlayers(updated);
+        soundFX.charm(settings.soundEnabled);
+        triggerShake();
+        triggerEffect(
+          {
+            kind: 'charm',
+            emoji: '🧿',
+            label: broke ? 'おまもりが こわれた！' : 'おまもり 発動！',
+            sublabel: `${currentPlayer.name} は おやすみを ガード！`,
+            confetti: true,
+            speedLines: true,
+            flash: true,
+          },
+          1450
+        );
+        schedule(() => advanceTurn(updated, false), 1150);
+        return;
+      }
       const updated = players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, skipTurns: p.skipTurns + 1 } : p
       );
@@ -2100,12 +2415,17 @@ export default function App() {
 
     if (activeBlockedByCharm || targetBlockedByCharm) {
       const blockerName = targetBlockedByCharm ? target.name : currentPlayer.name;
+      let anyBroke = false;
       const updated = players.map((p, i) => {
         if (activeBlockedByCharm && i === currentPlayerIndex) {
-          return { ...p, items: consumeOneItem(p.items, 'charm') };
+          const res = consumeOneCharmCharge(p);
+          if (res.broke) anyBroke = true;
+          return res.player;
         }
         if (targetBlockedByCharm && i === targetIdx) {
-          return { ...p, items: consumeOneItem(p.items, 'charm') };
+          const res = consumeOneCharmCharge(p);
+          if (res.broke) anyBroke = true;
+          return res.player;
         }
         return p;
       });
@@ -2117,7 +2437,7 @@ export default function App() {
         {
           kind: 'charm',
           emoji: '🧿',
-          label: 'おまもり 発動！',
+          label: anyBroke ? 'おまもりが こわれた！' : 'おまもり 発動！',
           sublabel: `${blockerName} が いれかえを ガード！`,
           confetti: true,
           speedLines: true,
@@ -2203,10 +2523,30 @@ export default function App() {
     );
   }, [board, goalIndex, roadblocks]);
 
+  const canUsePuddle = useMemo(() => {
+    return board.some(
+      (sq) =>
+        sq.index >= 1 &&
+        sq.index < goalIndex &&
+        !puddles.some((pd) => pd.squareIndex === sq.index)
+    );
+  }, [board, goalIndex, puddles]);
+
   const hasGatherTargets = useMemo(() => {
     if (!currentPlayer) return false;
     return players.some(
       (p) => p.id !== currentPlayer.id && p.finishedRank === null
+    );
+  }, [currentPlayer, players]);
+
+  const hasPlayersAhead = useMemo(() => {
+    if (!currentPlayer) return false;
+    return players.some(
+      (p) =>
+        p.id !== currentPlayer.id &&
+        p.finishedRank === null &&
+        !p.activeRocket &&
+        p.position > currentPlayer.position
     );
   }, [currentPlayer, players]);
 
@@ -2322,6 +2662,7 @@ export default function App() {
       if (!hasGatherTargets) return;
       const myPos = currentPlayer.position;
       let charmBlockedCount = 0;
+      let charmBrokeCount = 0;
       const updated = players.map((p, i) => {
         if (i === currentPlayerIndex) {
           return { ...p, items: consumeOneItem(p.items, itemId) };
@@ -2330,7 +2671,9 @@ export default function App() {
           // 後ろに引き戻されるプレイヤーがおまもりを持っていたら自動でガード！
           if (myPos < p.position && p.items.includes('charm')) {
             charmBlockedCount += 1;
-            return { ...p, items: consumeOneItem(p.items, 'charm') };
+            const res = consumeOneCharmCharge(p);
+            if (res.broke) charmBrokeCount += 1;
+            return res.player;
           }
           return { ...p, position: myPos };
         }
@@ -2351,7 +2694,9 @@ export default function App() {
           label: 'ぜんいん しゅうごう！',
           sublabel:
             charmBlockedCount > 0
-              ? `${currentPlayer.name} の マスへ！（${charmBlockedCount}人が おまもりで ガード！）`
+              ? `${currentPlayer.name} の マスへ！（${charmBlockedCount}人が おまもりで ガード！${
+                  charmBrokeCount > 0 ? ` ${charmBrokeCount}こ こわれた！` : ''
+                }）`
               : `${currentPlayer.name} の マスに あつまった！`,
           confetti: true,
           speedLines: true,
@@ -2370,6 +2715,7 @@ export default function App() {
       setSelectedSquareInfo(null);
       setHighlightedPlayerId(null);
       setRoadblockSelection(null);
+      setPuddleSelection(null);
       setWarpSelection({
         step: 'entrance',
         playerId: currentPlayer.id,
@@ -2384,10 +2730,169 @@ export default function App() {
       setSelectedSquareInfo(null);
       setHighlightedPlayerId(null);
       setWarpSelection(null);
+      setPuddleSelection(null);
       setRoadblockSelection({
         step: 'select',
         playerId: currentPlayer.id,
       });
+      return;
+    }
+
+    if (itemId === 'puddle') {
+      if (!canUsePuddle) return;
+      soundFX.tap(settings.soundEnabled);
+      setShowItemModal(false);
+      setSelectedSquareInfo(null);
+      setHighlightedPlayerId(null);
+      setWarpSelection(null);
+      setRoadblockSelection(null);
+      setPuddleSelection({
+        step: 'select',
+        playerId: currentPlayer.id,
+      });
+      return;
+    }
+
+    if (itemId === 'shuffle_bag') {
+      if (!hasGatherTargets) return;
+      const eligibleIndices: number[] = [];
+      const afterConsume = players.map((p, i) => {
+        if (p.finishedRank === null) {
+          eligibleIndices.push(i);
+        }
+        return i === currentPlayerIndex
+          ? { ...p, items: consumeOneItem(p.items, 'shuffle_bag') }
+          : p;
+      });
+
+      // おまもり以外を全員から回収してシャッフル
+      const pool: ItemId[] = [];
+      const keptCharmsByIndex = new Map<number, ItemId[]>();
+      eligibleIndices.forEach((pIdx) => {
+        const pl = afterConsume[pIdx];
+        const charms: ItemId[] = [];
+        pl.items.forEach((it) => {
+          if (it === 'charm') {
+            charms.push(it);
+          } else {
+            pool.push(it);
+          }
+        });
+        keptCharmsByIndex.set(pIdx, charms);
+      });
+
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      // 端数の偏りをランダム化しつつ、均等（差が最大1個）に配り直す
+      const dealOrder = [...eligibleIndices];
+      for (let i = dealOrder.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [dealOrder[i], dealOrder[j]] = [dealOrder[j], dealOrder[i]];
+      }
+
+      const dealtByIndex = new Map<number, ItemId[]>();
+      eligibleIndices.forEach((pIdx) => dealtByIndex.set(pIdx, []));
+      pool.forEach((it, idx) => {
+        const recipientIdx = dealOrder[idx % dealOrder.length];
+        dealtByIndex.get(recipientIdx)?.push(it);
+      });
+
+      const updated = afterConsume.map((p, i) => {
+        if (!keptCharmsByIndex.has(i)) return p;
+        return {
+          ...p,
+          items: [...(keptCharmsByIndex.get(i) ?? []), ...(dealtByIndex.get(i) ?? [])],
+        };
+      });
+
+      setPlayers(updated);
+      setItemUsedThisTurn(true);
+      setShowItemModal(false);
+      soundFX.shuffleBag(settings.soundEnabled);
+      triggerShake();
+      triggerEffect(
+        {
+          kind: 'shuffle',
+          emoji: '🎒',
+          label: 'シャッフルかばん！',
+          sublabel:
+            pool.length > 0
+              ? `ぜんいんの ${pool.length}こを まぜて くばりなおしたよ！（おまもりは のぞく）`
+              : 'まぜられる アイテムが なかったよ！（おまもりは のぞく）',
+          confetti: pool.length > 0,
+          speedLines: true,
+          flash: true,
+        },
+        1750
+      );
+      return;
+    }
+
+    if (itemId === 'ball') {
+      if (!hasPlayersAhead) return;
+      const chosenBall =
+        BALL_VARIANTS[Math.floor(Math.random() * BALL_VARIANTS.length)] ??
+        BALL_VARIANTS[0];
+      const startIndex = currentPlayer.position;
+      const distance = Math.max(1, goalIndex - startIndex);
+      const durationMs = Math.min(3400, Math.max(1250, distance * 95));
+      const updated = players.map((p, i) =>
+        i === currentPlayerIndex
+          ? { ...p, items: consumeOneItem(p.items, 'ball') }
+          : p
+      );
+      const targets: BallHitRecord[] = updated
+        .filter(
+          (p) =>
+            p.id !== currentPlayer.id &&
+            p.finishedRank === null &&
+            !p.activeRocket &&
+            p.position > startIndex
+        )
+        .sort((a, b) => a.position - b.position)
+        .map((p) => ({
+          playerId: p.id,
+          name: p.name,
+          fromPos: p.position,
+          toPos: Math.max(0, p.position - 7),
+          blockedByCharm: p.items.includes('charm'),
+        }));
+
+      ballPlayersRef.current = updated;
+      ballProcessedIdsRef.current = new Set();
+      setPlayers(updated);
+      setItemUsedThisTurn(true);
+      setShowItemModal(false);
+      setHighlightedPlayerId(null);
+      setSelectedSquareInfo(null);
+      setTurnPhase('MOVING');
+      setBallAnim({
+        id: Date.now() + Math.random(),
+        ballKind: chosenBall.id,
+        shooterId: currentPlayer.id,
+        startIndex,
+        goalIndex,
+        durationMs,
+        targets,
+        hitPlayerIds: [],
+      });
+      soundFX.ballLaunch(settings.soundEnabled);
+      triggerShake();
+      triggerEffect(
+        {
+          kind: 'ball',
+          emoji: chosenBall.emoji,
+          label: `${chosenBall.name} はっしゃ！`,
+          sublabel: 'まえにいる ぜんいんを 7マス うしろへ！',
+          confetti: false,
+          speedLines: true,
+          flash: true,
+        },
+        1300
+      );
       return;
     }
 
@@ -2438,6 +2943,45 @@ export default function App() {
     );
     if (!target) {
       setTargetItemMode(null);
+      return;
+    }
+
+    if (target.items.includes('charm')) {
+      const guardLabel =
+        targetItemMode === 'reverse_dice'
+          ? '逆サイコロ'
+          : targetItemMode === 'sleep_pillow'
+          ? 'おやすみマクラ'
+          : 'バクダン';
+      let targetCharmBroke = false;
+      const updated = players.map((p, i) => {
+        if (i === currentPlayerIndex) {
+          return { ...p, items: consumeOneItem(p.items, targetItemMode) };
+        }
+        if (p.id === target.id) {
+          const res = consumeOneCharmCharge(p);
+          targetCharmBroke = res.broke;
+          return res.player;
+        }
+        return p;
+      });
+      setPlayers(updated);
+      setItemUsedThisTurn(true);
+      setTargetItemMode(null);
+      soundFX.charm(settings.soundEnabled);
+      triggerShake();
+      triggerEffect(
+        {
+          kind: 'charm',
+          emoji: '🧿',
+          label: targetCharmBroke ? 'おまもりが こわれた！' : 'おまもり 発動！',
+          sublabel: `${target.name} が ${guardLabel}を ガード！`,
+          confetti: true,
+          speedLines: true,
+          flash: true,
+        },
+        1600
+      );
       return;
     }
 
@@ -2671,6 +3215,120 @@ export default function App() {
     );
   };
 
+  const handleSelectPuddleSquare = (squareIndex: number) => {
+    if (!puddleSelection || !currentPlayer) return;
+    if (puddleSelection.step === 'select') {
+      soundFX.tap(settings.soundEnabled);
+      setPuddleSelection({
+        step: 'confirm',
+        squareIndex,
+        playerId: puddleSelection.playerId,
+      });
+    }
+  };
+
+  const handleConfirmPuddle = () => {
+    if (
+      !puddleSelection ||
+      puddleSelection.step !== 'confirm' ||
+      puddleSelection.squareIndex === undefined ||
+      !currentPlayer
+    ) {
+      return;
+    }
+    const creatorColor = getColorById(currentPlayer.colorId);
+    const sqIdx = puddleSelection.squareIndex;
+    const newPd: Puddle = {
+      id: `pd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      squareIndex: sqIdx,
+      creatorId: currentPlayer.id,
+      colorHex: creatorColor.hex,
+    };
+    const updatedPlayers = players.map((p, i) =>
+      i === currentPlayerIndex
+        ? { ...p, items: consumeOneItem(p.items, 'puddle') }
+        : p
+    );
+    setPlayers(updatedPlayers);
+    setPuddles((prev) => [...prev, newPd]);
+    setItemUsedThisTurn(true);
+    setPuddleSelection(null);
+    setFocusTrigger((n) => n + 1);
+    soundFX.puddlePlace(settings.soundEnabled);
+    triggerEffect(
+      {
+        kind: 'puddle',
+        emoji: '💦',
+        label: '水たまり せっち！',
+        sublabel: `${sqIdx}マスに おいたよ！（とまると 2かい おやすみ）`,
+        speedLines: true,
+      },
+      1400
+    );
+  };
+
+  const handleBallHitTarget = useCallback(
+    (targetId: string) => {
+      if (ballProcessedIdsRef.current.has(targetId)) return;
+      ballProcessedIdsRef.current.add(targetId);
+
+      const list = ballPlayersRef.current;
+      const targetIdx = list.findIndex((p) => p.id === targetId);
+      if (targetIdx === -1) return;
+      const target = list[targetIdx];
+      let blockedByCharm = false;
+      let charmBroke = false;
+      let toPos = target.position;
+
+      let nextList: PlayerState[];
+      if (target.position > 0 && target.items.includes('charm')) {
+        blockedByCharm = true;
+        const res = consumeOneCharmCharge(target);
+        charmBroke = res.broke;
+        nextList = list.map((p, i) => (i === targetIdx ? res.player : p));
+        soundFX.charm(settings.soundEnabled);
+      } else {
+        toPos = Math.max(0, target.position - 7);
+        nextList = list.map((p, i) =>
+          i === targetIdx ? { ...p, position: toPos } : p
+        );
+        soundFX.ballHit(settings.soundEnabled);
+        setKnockedPlayerIds((prev) =>
+          prev.includes(targetId) ? prev : [...prev, targetId]
+        );
+        schedule(() => {
+          setKnockedPlayerIds((prev) => prev.filter((id) => id !== targetId));
+        }, 640);
+      }
+
+      ballPlayersRef.current = nextList;
+      setPlayers(nextList);
+      triggerShake();
+      setBallAnim((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          hitPlayerIds: prev.hitPlayerIds.includes(targetId)
+            ? prev.hitPlayerIds
+            : [...prev.hitPlayerIds, targetId],
+          targets: prev.targets.map((t) =>
+            t.playerId === targetId
+              ? { ...t, toPos, blockedByCharm, charmBroke }
+              : t
+          ),
+        };
+      });
+    },
+    [schedule, settings.soundEnabled, triggerShake]
+  );
+
+  const handleBallAnimComplete = useCallback(() => {
+    setBallAnim(null);
+    ballProcessedIdsRef.current.clear();
+    setTurnPhase('IDLE');
+    setFocusTrigger((n) => n + 1);
+  }, []);
+
   const activeColor = currentPlayer
     ? getColorById(currentPlayer.colorId)
     : PLAYER_COLORS[0];
@@ -2744,6 +3402,12 @@ export default function App() {
         roadblocks={roadblocks}
         roadblockSelection={roadblockSelection}
         onSelectRoadblockSquare={handleSelectRoadblockSquare}
+        puddles={puddles}
+        puddleSelection={puddleSelection}
+        onSelectPuddleSquare={handleSelectPuddleSquare}
+        ballAnim={ballAnim}
+        onBallHitTarget={handleBallHitTarget}
+        onBallAnimComplete={handleBallAnimComplete}
         rocketAnim={rocketAnim}
         bombExplosionAnim={bombExplosionAnim}
         starActivePlayerId={activeStarAuraPlayerId}
@@ -2877,6 +3541,41 @@ export default function App() {
                 {roadblockSelection.step === 'select'
                   ? 'ひかってる マスをタップ！まえに すすむ人を 1どだけ ストップ！'
                   : `${roadblockSelection.squareIndex}マス に せっち`}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : puddleSelection && currentPlayer ? (
+        <div
+          className="pointer-events-none fixed z-40 flex justify-center"
+          style={{
+            top: 'max(0.65rem, env(safe-area-inset-top))',
+            left: 'max(0.75rem, env(safe-area-inset-left))',
+            right: 'calc(max(0.75rem, env(safe-area-inset-right)) + 52px)',
+          }}
+        >
+          <div
+            className="pointer-events-auto inline-flex items-center gap-2.5 px-4 sm:px-6 py-2 sm:py-2.5 rounded-3xl border-[3px] shadow-[0_6px_20px_rgba(40,32,20,0.24)] animate-modal-pop max-w-full"
+            style={{
+              backgroundColor:
+                puddleSelection.step === 'select' ? '#F0F9FF' : '#E0F2FE',
+              borderColor:
+                puddleSelection.step === 'select' ? '#0284C7' : '#0369A1',
+            }}
+          >
+            <span className="text-xl sm:text-2xl leading-none shrink-0" aria-hidden="true">
+              💦
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm sm:text-lg font-extrabold leading-tight truncate text-[#0C4A6E]">
+                {puddleSelection.step === 'select'
+                  ? '水たまりを どこに おく？'
+                  : 'ここに 水たまりを おく？'}
+              </p>
+              <p className="text-[11px] sm:text-xs font-bold opacity-85 truncate text-[#075985]">
+                {puddleSelection.step === 'select'
+                  ? 'ひかってる マスをタップ！とまった 人は 2かい おやすみ！'
+                  : `${puddleSelection.squareIndex}マス に せっち`}
               </p>
             </div>
           </div>
@@ -3175,8 +3874,87 @@ export default function App() {
         </div>
       )}
 
+      {/* Puddle Selection / Confirmation Bottom Bar */}
+      {puddleSelection && currentPlayer && (
+        <div
+          className="fixed inset-x-0 z-[35] pointer-events-none flex justify-center"
+          style={{
+            bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+            paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+          }}
+        >
+          <div
+            className="pointer-events-auto w-full max-w-lg rounded-3xl px-3.5 sm:px-4 py-2.5 sm:py-3 border-[3px] shadow-[0_8px_24px_rgba(40,32,20,0.28)] flex flex-col gap-2 animate-modal-pop"
+            style={{
+              backgroundColor: '#F0F9FF',
+              borderColor: '#0284C7',
+            }}
+          >
+            {puddleSelection.step === 'confirm' ? (
+              <>
+                <p className="text-xs sm:text-sm font-extrabold text-[#0C4A6E] flex items-center gap-1.5">
+                  <span aria-hidden="true">💦</span>
+                  <span>{puddleSelection.squareIndex}マスに 水たまりを おく？</span>
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.tap(settings.soundEnabled);
+                      setPuddleSelection({
+                        step: 'select',
+                        playerId: puddleSelection.playerId,
+                      });
+                    }}
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-white border-2 border-[#D5DEC6] text-xs sm:text-sm font-extrabold text-[#3F4636] hover:bg-[#F3F7EC] whitespace-nowrap"
+                  >
+                    かんがえなおす
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmPuddle}
+                    className="flex-[1.3] py-2.5 px-4 rounded-2xl toy-btn-primary text-xs sm:text-sm font-extrabold whitespace-nowrap"
+                  >
+                    OK！おく！
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.tap(settings.soundEnabled);
+                      setPuddleSelection(null);
+                      setFocusTrigger((n) => n + 1);
+                    }}
+                    className="py-2.5 px-3 rounded-2xl bg-white/80 border border-black/15 text-xs font-bold text-[#5C6154] hover:bg-white whitespace-nowrap shrink-0"
+                  >
+                    やめる
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2.5">
+                <p className="text-xs sm:text-sm font-extrabold text-[#0C4A6E] truncate">
+                  いまの 水たまり：{puddles.length}こ
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.tap(settings.soundEnabled);
+                    setPuddleSelection(null);
+                    setFocusTrigger((n) => n + 1);
+                  }}
+                  className="px-3.5 py-2 rounded-2xl bg-white border-2 border-sky-300 text-xs font-extrabold text-sky-900 whitespace-nowrap hover:bg-sky-50"
+                >
+                  やめる
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Bottom Floating Active Player & Item / Dice Control Dock */}
-      {currentPlayer && !warpSelection && !roadblockSelection && (
+      {currentPlayer && !warpSelection && !roadblockSelection && !puddleSelection && (
         <div
           className="fixed inset-x-0 z-30 pointer-events-none"
           style={{
@@ -3337,7 +4115,9 @@ export default function App() {
           starActive={activeStarBonus}
           canUseWarp={canUseWarpPickaxe}
           canUseRoadblock={canUseRoadblock}
+          canUsePuddle={canUsePuddle}
           hasGatherTargets={hasGatherTargets}
+          hasPlayersAhead={hasPlayersAhead}
           onUseItem={handleUseItem}
           onClose={() => setShowItemModal(false)}
         />
@@ -3610,10 +4390,13 @@ export default function App() {
                   setActiveEffect(null);
                   setWarpSelection(null);
                   setRoadblockSelection(null);
+                  setPuddleSelection(null);
                   setShowItemModal(false);
                   setTargetItemMode(null);
                   setRocketAnim(null);
                   setBombExplosionAnim(null);
+                  setBallAnim(null);
+                  ballProcessedIdsRef.current.clear();
                   setActiveDiceMultiplier(1);
                   setActiveGambleDice(false);
                   setActiveStarBonus(false);

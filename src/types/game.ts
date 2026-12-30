@@ -46,7 +46,10 @@ export type ItemId =
   | 'reverse_dice'
   | 'sleep_pillow'
   | 'star'
-  | 'bomb';
+  | 'bomb'
+  | 'shuffle_bag'
+  | 'puddle'
+  | 'ball';
 
 export interface ItemDefinition {
   id: ItemId;
@@ -90,6 +93,43 @@ export interface Roadblock {
   colorHex: string;
 }
 
+export interface Puddle {
+  id: string;
+  squareIndex: number;
+  creatorId: string;
+  colorHex: string;
+}
+
+export type BallKind = 'soccer' | 'baseball' | 'tennis' | 'basketball';
+
+export interface BallVariant {
+  id: BallKind;
+  name: string;
+  emoji: string;
+  colorHex: string;
+  trailHex: string;
+}
+
+export interface BallHitRecord {
+  playerId: string;
+  name: string;
+  fromPos: number;
+  toPos: number;
+  blockedByCharm: boolean;
+  charmBroke?: boolean;
+}
+
+export interface BallAnimState {
+  id: number;
+  ballKind: BallKind;
+  shooterId: string;
+  startIndex: number;
+  goalIndex: number;
+  durationMs: number;
+  targets: BallHitRecord[];
+  hitPlayerIds: string[];
+}
+
 export interface ActiveRocket {
   launchIndex: number;
   turnsLeft: number;
@@ -116,6 +156,7 @@ export interface BombExplosionAffected {
   toPos: number;
   backSteps: number;
   blockedByCharm: boolean;
+  charmBroke?: boolean;
 }
 
 export interface BombExplosionAnimState {
@@ -170,6 +211,7 @@ export interface PlayerState extends PlayerConfig {
   turnsTaken: number;
   quizSolved: number;
   items: ItemId[];
+  charmCharges?: number[]; // 各おまもりの残り防御回数（1〜3回・プレイヤーには非表示）
   activeRocket?: ActiveRocket | null;
   reverseDiceTurns?: number;
   activeBombs?: ActiveBomb[];
@@ -219,12 +261,19 @@ export interface RoadblockSelectionState {
   playerId: string;
 }
 
+export interface PuddleSelectionState {
+  step: 'select' | 'confirm';
+  squareIndex?: number;
+  playerId: string;
+}
+
 export interface SavedGameState {
   screen: AppScreen;
   players: PlayerState[];
   board: BoardSquare[];
   warpTunnels?: WarpTunnel[];
   roadblocks?: Roadblock[];
+  puddles?: Puddle[];
   currentPlayerIndex: number;
   roundNumber: number;
   finishCount: number;

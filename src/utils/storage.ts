@@ -45,6 +45,7 @@ export function savePlayers(players: PlayerConfig[]): void {
 }
 
 const GOAL_DEFAULT_V2_KEY = `${GAME_CONFIG.storageKeyPrefix}goal_default_v2`;
+const RATIOS_DEFAULT_V2_KEY = `${GAME_CONFIG.storageKeyPrefix}ratios_default_v2`;
 
 export function loadSettings(): GameSettings {
   const stored = safeRead<Partial<GameSettings>>(KEYS.settings, {});
@@ -52,12 +53,26 @@ export function loadSettings(): GameSettings {
     typeof stored.exactGoal === 'boolean'
       ? stored.exactGoal
       : GAME_CONFIG.defaultSettings.exactGoal;
+  let itemRatios = {
+    ...GAME_CONFIG.defaultSettings.itemRatios,
+    ...(stored.itemRatios ?? {}),
+  };
+  let squareRatios = {
+    ...GAME_CONFIG.defaultSettings.squareRatios,
+    ...(stored.squareRatios ?? {}),
+  };
 
   // 旧バージョンでは exactGoal: true が強制保存されていたため、初回のみ新デフォルト(超えてもOK)へ移行
   try {
     if (!window.localStorage.getItem(GOAL_DEFAULT_V2_KEY)) {
       exactGoal = GAME_CONFIG.defaultSettings.exactGoal;
       window.localStorage.setItem(GOAL_DEFAULT_V2_KEY, '1');
+    }
+    // 旧デフォルトの出現比率が保存されている既存ユーザーを、初回のみ新しいおすすめ比率へ移行
+    if (!window.localStorage.getItem(RATIOS_DEFAULT_V2_KEY)) {
+      itemRatios = { ...GAME_CONFIG.defaultSettings.itemRatios };
+      squareRatios = { ...GAME_CONFIG.defaultSettings.squareRatios };
+      window.localStorage.setItem(RATIOS_DEFAULT_V2_KEY, '1');
     }
   } catch {
     // プライベートモード等はデフォルト値で安全に継続
@@ -68,14 +83,8 @@ export function loadSettings(): GameSettings {
     ...stored,
     commentaryEnabled: stored.commentaryEnabled ?? true,
     exactGoal,
-    itemRatios: {
-      ...GAME_CONFIG.defaultSettings.itemRatios,
-      ...(stored.itemRatios ?? {}),
-    },
-    squareRatios: {
-      ...GAME_CONFIG.defaultSettings.squareRatios,
-      ...(stored.squareRatios ?? {}),
-    },
+    itemRatios,
+    squareRatios,
     maxWarpTunnels:
       typeof stored.maxWarpTunnels === 'number' && Number.isFinite(stored.maxWarpTunnels)
         ? Math.max(1, Math.min(10, Math.round(stored.maxWarpTunnels)))
@@ -96,6 +105,7 @@ export function loadActiveGame(): SavedGameState | null {
     ...saved,
     warpTunnels: Array.isArray(saved.warpTunnels) ? saved.warpTunnels : [],
     roadblocks: Array.isArray(saved.roadblocks) ? saved.roadblocks : [],
+    puddles: Array.isArray(saved.puddles) ? saved.puddles : [],
     players: saved.players.map((p) => ({
       ...p,
       items: Array.isArray(p.items) ? p.items : [],

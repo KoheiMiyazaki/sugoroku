@@ -238,6 +238,11 @@ export const EventModal: React.FC<EventModalProps> = ({
                           <span className="font-extrabold text-sm text-[#2A2B25] truncate">
                             {target.name}
                           </span>
+                          {target.items.includes('charm') && (
+                            <span className="text-xs font-extrabold text-emerald-700 shrink-0" title="おまもり">
+                              🧿
+                            </span>
+                          )}
                         </div>
                         <span className="font-num text-xs font-extrabold text-[#5C6154] whitespace-nowrap">
                           {target.position}マス
@@ -377,12 +382,24 @@ export const EventModal: React.FC<EventModalProps> = ({
               <p className="text-base sm:text-lg font-extrabold text-[#2A2B25] leading-relaxed">
                 {event.square.description}
               </p>
+              {player.items.includes('charm') &&
+                ((event.square.type === 'back' && player.position > 0) ||
+                  event.square.type === 'rest') && (
+                  <p className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border-2 border-emerald-400 text-xs font-extrabold text-emerald-800">
+                    <span>🧿</span>
+                    <span>おまもりで ふせげるよ！</span>
+                  </p>
+                )}
               <button
                 type="button"
                 onClick={onConfirmEvent}
                 className="w-full py-3.5 rounded-2xl toy-btn-primary text-base font-extrabold"
               >
-                {event.square.type === 'forward'
+                {player.items.includes('charm') &&
+                ((event.square.type === 'back' && player.position > 0) ||
+                  event.square.type === 'rest')
+                  ? '🧿 おまもりで ふせぐ！'
+                  : event.square.type === 'forward'
                   ? `${event.square.delta ?? 1}マス すすむ！`
                   : event.square.type === 'back'
                   ? `${Math.abs(event.square.delta ?? 1)}マス もどる`

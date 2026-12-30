@@ -310,4 +310,68 @@ export const soundFX = {
     playTone(1174.66, 0.14, 'triangle', 0.16, 0.14);
     playTone(1567.98, 0.4, 'triangle', 0.18, 0.22);
   },
+
+  shuffleBag(enabled: boolean) {
+    if (!enabled) return;
+    const notes = [440, 554.37, 659.25, 587.33, 739.99, 880, 1174.66];
+    notes.forEach((n, i) => {
+      playTone(n, i === notes.length - 1 ? 0.28 : 0.08, 'triangle', 0.13, i * 0.055);
+    });
+  },
+
+  puddlePlace(enabled: boolean) {
+    if (!enabled) return;
+    playTone(460, 0.09, 'sine', 0.13, 0);
+    playTone(620, 0.11, 'sine', 0.12, 0.06);
+    playTone(390, 0.14, 'sine', 0.1, 0.12);
+  },
+
+  puddleSplash(enabled: boolean) {
+    if (!enabled) return;
+    const ctx = getCtx();
+    if (!ctx) return;
+    const startTime = ctx.currentTime;
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * 0.35);
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleRate * 0.11));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, startTime);
+    filter.frequency.exponentialRampToValueAtTime(420, startTime + 0.32);
+    filter.Q.value = 1.6;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.24, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.34);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(startTime);
+
+    playTone(520, 0.09, 'sine', 0.12, 0.02);
+    playTone(340, 0.13, 'sine', 0.12, 0.09);
+    playTone(260, 0.2, 'sine', 0.1, 0.17);
+  },
+
+  ballLaunch(enabled: boolean) {
+    if (!enabled) return;
+    playTone(210, 0.11, 'triangle', 0.2, 0);
+    playTone(420, 0.12, 'sine', 0.14, 0.04);
+    playTone(760, 0.18, 'sine', 0.11, 0.1);
+  },
+
+  ballHit(enabled: boolean) {
+    if (!enabled) return;
+    playTone(260, 0.09, 'triangle', 0.2, 0);
+    playTone(170, 0.14, 'square', 0.11, 0.04);
+    playTone(520, 0.08, 'sine', 0.09, 0.09);
+  },
 };

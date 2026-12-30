@@ -12,7 +12,9 @@ interface ItemModalProps {
   starActive: boolean;
   canUseWarp: boolean;
   canUseRoadblock: boolean;
+  canUsePuddle: boolean;
   hasGatherTargets: boolean;
+  hasPlayersAhead: boolean;
   onUseItem: (itemId: ItemId) => void;
   onClose: () => void;
 }
@@ -25,7 +27,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   starActive,
   canUseWarp,
   canUseRoadblock,
+  canUsePuddle,
   hasGatherTargets,
+  hasPlayersAhead,
   onUseItem,
   onClose,
 }) => {
@@ -64,8 +68,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     if (itemId === 'roadblock' && !canUseRoadblock) {
       return 'おける マスが ないよ';
     }
+    if (itemId === 'puddle' && !canUsePuddle) {
+      return 'おける マスが ないよ';
+    }
     if (itemId === 'gather_whistle' && !hasGatherTargets) {
       return 'よべる おともだちが いないよ';
+    }
+    if (itemId === 'shuffle_bag' && !hasGatherTargets) {
+      return 'まぜあう おともだちが いないよ';
+    }
+    if (itemId === 'ball' && !hasPlayersAhead) {
+      return 'まえに おともだちが いないよ';
     }
     if (
       (itemId === 'reverse_dice' || itemId === 'sleep_pillow' || itemId === 'bomb') &&

@@ -1,4 +1,5 @@
 import type {
+  BallVariant,
   BoardSquare,
   CharacterCategoryId,
   CharacterItem,
@@ -23,32 +24,35 @@ import type {
  */
 
 export const DEFAULT_ITEM_RATIOS: ItemRatios = {
-  silver_dice: 4,
+  silver_dice: 1,
   gold_dice: 1,
-  warp_pickaxe: 2,
+  warp_pickaxe: 1,
   gather_whistle: 1,
-  charm: 2,
-  roadblock: 2,
-  gamble_dice: 3,
-  rocket: 2,
-  reverse_dice: 2,
-  sleep_pillow: 2,
-  star: 2,
-  bomb: 2,
+  charm: 1,
+  roadblock: 1,
+  gamble_dice: 1,
+  rocket: 1,
+  reverse_dice: 1,
+  sleep_pillow: 1,
+  star: 1,
+  bomb: 1,
+  shuffle_bag: 1,
+  puddle: 1,
+  ball: 1,
 };
 
 export const DEFAULT_MAX_WARP_TUNNELS = 5;
 
 export const DEFAULT_SQUARE_RATIOS: SquareRatios = {
-  quiz: 4,
-  item: 7,
-  forward: 2,
-  back: 2,
+  quiz: 1,
+  item: 6,
+  forward: 1,
+  back: 1,
   bonus_roll: 1,
   rest: 1,
   swap: 1,
   master_dice: 1,
-  normal: 4,
+  normal: 6,
 };
 
 export const ITEM_LIST: ItemDefinition[] = [
@@ -100,7 +104,7 @@ export const ITEM_LIST: ItemDefinition[] = [
     id: 'charm',
     name: 'おまもり',
     shortName: 'おまもり',
-    description: 'もっていると うしろに もどる こうかを 1どだけ じどうで ふせぐよ！（もどる・ワープ・いれかえ など）',
+    description: 'もっていると わるい こうかを なんでも じどうで ふせぐよ！（1〜3かい・なんかい まもれるかは ひみつ！つかいきると こわれるよ）',
     emoji: '🧿',
     bg: '#DCFCE7',
     border: '#16A34A',
@@ -183,6 +187,71 @@ export const ITEM_LIST: ItemDefinition[] = [
     border: '#DC2626',
     lip: '#991B1B',
     text: '#7F1D1D',
+  },
+  {
+    id: 'shuffle_bag',
+    name: 'シャッフルかばん',
+    shortName: 'シャッフル',
+    description: 'つかうと ぜんいんの アイテム（おまもりは のぞく）を ぜんぶ まぜて、できるだけ おなじ かずずつ ランダムに くばりなおすよ！',
+    emoji: '🎒',
+    bg: '#CCFBF1',
+    border: '#0D9488',
+    lip: '#0F766E',
+    text: '#134E4A',
+  },
+  {
+    id: 'puddle',
+    name: '水たまり',
+    shortName: '水たまり',
+    description: 'すきな マスに おけるよ！とまった 人は 2かい おやすみ！（おまもりで ふせげるよ・だれか とまると きえるよ）',
+    emoji: '💦',
+    bg: '#E0F2FE',
+    border: '#0284C7',
+    lip: '#0369A1',
+    text: '#0C4A6E',
+  },
+  {
+    id: 'ball',
+    name: 'ボール',
+    shortName: 'ボール',
+    description: 'じぶんの まえにいる ぜんいんを 7マス うしろへ もどすよ！4しゅるいの ボールが ゴールまで とんでいくよ！',
+    emoji: '⚽',
+    bg: '#FFEDD5',
+    border: '#EA580C',
+    lip: '#C2410C',
+    text: '#7C2D12',
+  },
+];
+
+/* ボールアイテムで選ばれる4種類のボールデータ（差し替え・追加用） */
+export const BALL_VARIANTS: BallVariant[] = [
+  {
+    id: 'soccer',
+    name: 'サッカーボール',
+    emoji: '⚽',
+    colorHex: '#1E293B',
+    trailHex: '#38BDF8',
+  },
+  {
+    id: 'baseball',
+    name: '野球ボール',
+    emoji: '⚾',
+    colorHex: '#DC2626',
+    trailHex: '#FCA5A5',
+  },
+  {
+    id: 'tennis',
+    name: 'テニスボール',
+    emoji: '🎾',
+    colorHex: '#65A30D',
+    trailHex: '#BEF264',
+  },
+  {
+    id: 'basketball',
+    name: 'バスケットボール',
+    emoji: '🏀',
+    colorHex: '#EA580C',
+    trailHex: '#FDBA74',
   },
 ];
 

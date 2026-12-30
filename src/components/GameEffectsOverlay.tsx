@@ -21,7 +21,10 @@ export type GameEffectKind =
   | 'sleep'
   | 'star'
   | 'bomb'
-  | 'master';
+  | 'master'
+  | 'shuffle'
+  | 'puddle'
+  | 'ball';
 
 export interface ActiveGameEffect {
   id: number;
@@ -199,6 +202,27 @@ const EFFECT_THEME: Record<
     text: '#164E63',
     ray: 'rgba(8, 145, 178, 0.32)',
     glow: '0 14px 40px rgba(8, 145, 178, 0.5)',
+  },
+  shuffle: {
+    bg: 'linear-gradient(135deg, #CCFBF1 0%, #99F6E4 50%, #FEF08A 100%)',
+    border: '#0D9488',
+    text: '#134E4A',
+    ray: 'rgba(20, 184, 166, 0.3)',
+    glow: '0 14px 36px rgba(13, 148, 136, 0.44)',
+  },
+  puddle: {
+    bg: 'linear-gradient(135deg, #E0F2FE 0%, #7DD3FC 100%)',
+    border: '#0284C7',
+    text: '#0C4A6E',
+    ray: 'rgba(14, 165, 233, 0.3)',
+    glow: '0 12px 34px rgba(2, 132, 199, 0.44)',
+  },
+  ball: {
+    bg: 'linear-gradient(135deg, #FFEDD5 0%, #FDBA74 52%, #FEF08A 100%)',
+    border: '#EA580C',
+    text: '#7C2D12',
+    ray: 'rgba(249, 115, 22, 0.34)',
+    glow: '0 14px 40px rgba(234, 88, 12, 0.48)',
   },
 };
 

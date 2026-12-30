@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Maximize2, Settings } from 'lucide-react';
 import {
+  BALL_VARIANTS,
   SQUARE_VISUAL_MAP,
   getCharacterById,
   getColorById,
 } from '../data/gameData';
 import type {
+  BallAnimState,
+  BallKind,
   BoardSquare,
   BombExplosionAnimState,
   PlayerState,
+  Puddle,
+  PuddleSelectionState,
   Roadblock,
   RoadblockSelectionState,
   RocketAnimState,
@@ -31,6 +36,12 @@ interface GameBoardProps {
   roadblocks?: Roadblock[];
   roadblockSelection?: RoadblockSelectionState | null;
   onSelectRoadblockSquare?: (squareIndex: number) => void;
+  puddles?: Puddle[];
+  puddleSelection?: PuddleSelectionState | null;
+  onSelectPuddleSquare?: (squareIndex: number) => void;
+  ballAnim?: BallAnimState | null;
+  onBallHitTarget?: (playerId: string) => void;
+  onBallAnimComplete?: () => void;
   rocketAnim?: RocketAnimState | null;
   bombExplosionAnim?: BombExplosionAnimState | null;
   starActivePlayerId?: string | null;
@@ -104,6 +115,91 @@ function renderScenery(prop: SceneryProp) {
   }
 }
 
+function renderSportsBallSvg(kind: BallKind) {
+  switch (kind) {
+    case 'soccer':
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_6px_12px_rgba(15,23,42,0.42)]" aria-hidden="true">
+          <defs>
+            <radialGradient id="ball-soccer-grad" cx="34%" cy="30%" r="68%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="72%" stopColor="#F1F5F9" />
+              <stop offset="100%" stopColor="#CBD5E1" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="29" fill="url(#ball-soccer-grad)" stroke="#0F172A" strokeWidth="3.5" />
+          {/* Center pentagon */}
+          <polygon points="32,21 42.5,28.5 38.5,41 25.5,41 21.5,28.5" fill="#1E293B" />
+          {/* Connecting seams */}
+          <path d="M32,21 L32,6 M42.5,28.5 L57,23 M38.5,41 L49,53 M25.5,41 L15,53 M21.5,28.5 L7,23" stroke="#1E293B" strokeWidth="2.8" strokeLinecap="round" />
+          {/* Edge patches */}
+          <path d="M23,6.5 L32,12 L41,6.5" fill="#1E293B" />
+          <path d="M58,18 L53,27 L60,35" fill="#1E293B" />
+          <path d="M6,18 L11,27 L4,35" fill="#1E293B" />
+          <path d="M41,58 L48,48 L56,47" fill="#1E293B" />
+          <path d="M23,58 L16,48 L8,47" fill="#1E293B" />
+          <circle cx="24" cy="18" r="5" fill="#FFFFFF" opacity="0.5" />
+        </svg>
+      );
+    case 'baseball':
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_6px_12px_rgba(15,23,42,0.42)]" aria-hidden="true">
+          <defs>
+            <radialGradient id="ball-baseball-grad" cx="35%" cy="30%" r="68%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="75%" stopColor="#F8FAFC" />
+              <stop offset="100%" stopColor="#E2E8F0" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="29" fill="url(#ball-baseball-grad)" stroke="#334155" strokeWidth="3" />
+          {/* Red seams */}
+          <path d="M18,7 Q30,32 18,57" fill="none" stroke="#DC2626" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M46,7 Q34,32 46,57" fill="none" stroke="#DC2626" strokeWidth="2.6" strokeLinecap="round" />
+          {/* Stitch ticks left */}
+          <path d="M19,14 L25,13 M21,21 L27,21 M22,28 L28,28 M22,36 L28,36 M21,43 L27,43 M19,50 L25,51" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Stitch ticks right */}
+          <path d="M45,14 L39,13 M43,21 L37,21 M42,28 L36,28 M42,36 L36,36 M43,43 L37,43 M45,50 L39,51" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="24" cy="18" r="5" fill="#FFFFFF" opacity="0.55" />
+        </svg>
+      );
+    case 'tennis':
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_6px_12px_rgba(15,23,42,0.42)]" aria-hidden="true">
+          <defs>
+            <radialGradient id="ball-tennis-grad" cx="34%" cy="28%" r="70%">
+              <stop offset="0%" stopColor="#ECFCCB" />
+              <stop offset="48%" stopColor="#BEF264" />
+              <stop offset="100%" stopColor="#65A30D" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="29" fill="url(#ball-tennis-grad)" stroke="#365314" strokeWidth="3" />
+          <path d="M11,14 Q29,32 11,50" fill="none" stroke="#FFFFFF" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M53,14 Q35,32 53,50" fill="none" stroke="#FFFFFF" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="24" cy="17" r="5" fill="#FFFFFF" opacity="0.45" />
+        </svg>
+      );
+    case 'basketball':
+    default:
+      return (
+        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-[0_6px_12px_rgba(15,23,42,0.42)]" aria-hidden="true">
+          <defs>
+            <radialGradient id="ball-basket-grad" cx="32%" cy="28%" r="70%">
+              <stop offset="0%" stopColor="#FDBA74" />
+              <stop offset="45%" stopColor="#F97316" />
+              <stop offset="100%" stopColor="#C2410C" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="29" fill="url(#ball-basket-grad)" stroke="#1C1917" strokeWidth="3.2" />
+          <line x1="3" y1="32" x2="61" y2="32" stroke="#1C1917" strokeWidth="2.8" />
+          <line x1="32" y1="3" x2="32" y2="61" stroke="#1C1917" strokeWidth="2.8" />
+          <path d="M14,9 Q28,32 14,55" fill="none" stroke="#1C1917" strokeWidth="2.8" />
+          <path d="M50,9 Q36,32 50,55" fill="none" stroke="#1C1917" strokeWidth="2.8" />
+          <circle cx="23" cy="18" r="5" fill="#FFFFFF" opacity="0.35" />
+        </svg>
+      );
+  }
+}
+
 export const GameBoard: React.FC<GameBoardProps> = ({
   board,
   players,
@@ -113,6 +209,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   roadblocks = [],
   roadblockSelection = null,
   onSelectRoadblockSquare,
+  puddles = [],
+  puddleSelection = null,
+  onSelectPuddleSquare,
+  ballAnim = null,
+  onBallHitTarget,
+  onBallAnimComplete,
   rocketAnim = null,
   bombExplosionAnim = null,
   starActivePlayerId = null,
@@ -134,6 +236,19 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const [animateCamera, setAnimateCamera] = useState(true);
   const [viewMode, setViewMode] = useState<'focus' | 'overview' | 'free'>('focus');
   const [isShaking, setIsShaking] = useState(false);
+  const ballElRef = useRef<HTMLDivElement>(null);
+  const ballShadowRef = useRef<HTMLDivElement>(null);
+  const ballTrailPathRef = useRef<SVGPathElement>(null);
+  const ballTrailGlowRef = useRef<SVGPathElement>(null);
+  const ballBurstElRef = useRef<HTMLDivElement>(null);
+  const onBallHitTargetRef = useRef(onBallHitTarget);
+  const onBallAnimCompleteRef = useRef(onBallAnimComplete);
+  useEffect(() => {
+    onBallHitTargetRef.current = onBallHitTarget;
+  }, [onBallHitTarget]);
+  useEffect(() => {
+    onBallAnimCompleteRef.current = onBallAnimComplete;
+  }, [onBallAnimComplete]);
 
   // Trigger board shake via CSS class toggle instead of key remount,
   // so active animations (e.g. rocket landing) and camera transitions never restart!
@@ -353,13 +468,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     }
   }, [focusTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-switch to overview when selecting a warp tunnel entrance or roadblock square so players can pick easily
+  // Auto-switch to overview when selecting a warp tunnel entrance, roadblock, or puddle square so players can pick easily
   useEffect(() => {
-    if (warpSelection?.step === 'entrance' || roadblockSelection?.step === 'select') {
+    if (
+      warpSelection?.step === 'entrance' ||
+      roadblockSelection?.step === 'select' ||
+      puddleSelection?.step === 'select'
+    ) {
       setViewMode('overview');
       goToOverview(true);
     }
-  }, [warpSelection?.step, roadblockSelection?.step]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [warpSelection?.step, roadblockSelection?.step, puddleSelection?.step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Focus & slightly widen zoom on bomb explosion center so the entire ±3 square blast zone is clear!
   useEffect(() => {
@@ -383,6 +502,139 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       )
     );
   }, [bombExplosionAnim?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Smooth 60fps course-following flying ball animation along layout.nodes[startIndex..goalIndex]
+  const ballPathData = useMemo(() => {
+    if (!ballAnim) return null;
+    const start = Math.max(0, Math.min(layout.nodes.length - 1, ballAnim.startIndex));
+    const end = Math.max(start, Math.min(layout.nodes.length - 1, ballAnim.goalIndex));
+    const pts = layout.nodes.slice(start, end + 1);
+    if (pts.length === 0) return null;
+    const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+    const cumLens: number[] = [0];
+    let totalLen = 0;
+    for (let i = 1; i < pts.length; i++) {
+      totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      cumLens.push(totalLen);
+    }
+    return { start, end, pts, d, cumLens, totalLen };
+  }, [ballAnim?.id, layout.nodes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!ballAnim || !ballPathData || ballPathData.pts.length === 0) return;
+    const { start, pts, cumLens, totalLen } = ballPathData;
+    const duration = Math.max(900, ballAnim.durationMs);
+    const startTime = performance.now();
+    const hitSent = new Set<string>();
+    let rafId = 0;
+    let doneTimer: number | null = null;
+    let lastCamAt = -999;
+
+    const minDim = Math.min(viewportSize.w, viewportSize.h);
+    const followZoom = isCompactHeight
+      ? Math.min(maxScale, Math.max(fitScale * 1.15, 0.56))
+      : minDim < 640
+      ? Math.min(maxScale, Math.max(fitScale * 1.35, 0.64))
+      : Math.min(maxScale, Math.max(fitScale * 1.25, 0.76));
+    const safeCenterY = isCompactHeight ? viewportSize.h * 0.45 : viewportSize.h * 0.47;
+
+    setViewMode('free');
+
+    const stepFrame = (now: number) => {
+      const elapsed = now - startTime;
+      const rawT = Math.min(1, elapsed / duration);
+      // Slight ease-in-out curve for punchy launch and smooth goal arrival
+      const t =
+        rawT < 0.5
+          ? 2 * rawT * rawT
+          : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+
+      let bx = pts[0].x;
+      let by = pts[0].y;
+      let floatIdx = start;
+
+      if (totalLen > 0 && pts.length > 1) {
+        const targetDist = t * totalLen;
+        let segIdx = 0;
+        while (segIdx < cumLens.length - 2 && cumLens[segIdx + 1] < targetDist) {
+          segIdx++;
+        }
+        const segStart = cumLens[segIdx];
+        const segEnd = cumLens[segIdx + 1];
+        const segFrac = segEnd > segStart ? (targetDist - segStart) / (segEnd - segStart) : 1;
+        bx = pts[segIdx].x + (pts[segIdx + 1].x - pts[segIdx].x) * segFrac;
+        by = pts[segIdx].y + (pts[segIdx + 1].y - pts[segIdx].y) * segFrac;
+        floatIdx = start + segIdx + segFrac;
+      }
+
+      // Trigger hit callbacks right when the ball crosses each ahead player's square
+      for (const target of ballAnim.targets) {
+        if (!hitSent.has(target.playerId) && floatIdx >= target.fromPos - 0.15) {
+          hitSent.add(target.playerId);
+          onBallHitTargetRef.current?.(target.playerId);
+        }
+      }
+
+      // Subtle playful vertical bounce along the path + fast spin
+      const hops = Math.max(4, pts.length * 0.85);
+      const bounceY = Math.abs(Math.sin(t * Math.PI * hops)) * -20;
+      const scalePop = rawT > 0.92 ? 1 + (rawT - 0.92) * 3.2 : 1.05;
+      const rotDeg = t * 1440;
+
+      if (ballElRef.current) {
+        ballElRef.current.style.transform = `translate3d(${bx}px, ${by + bounceY}px, 0) translate(-50%, -50%) scale(${scalePop}) rotate(${rotDeg}deg)`;
+        ballElRef.current.style.opacity = rawT >= 1 ? '0.9' : '1';
+      }
+      if (ballShadowRef.current) {
+        const shadowScale = Math.max(0.55, 1 + bounceY / 50);
+        ballShadowRef.current.style.transform = `translate3d(${bx}px, ${by + 24}px, 0) translate(-50%, -50%) scale(${shadowScale})`;
+      }
+      const dashOffset = Math.max(0, 1000 - t * 1000);
+      if (ballTrailPathRef.current) {
+        ballTrailPathRef.current.style.strokeDashoffset = `${dashOffset}`;
+      }
+      if (ballTrailGlowRef.current) {
+        ballTrailGlowRef.current.style.strokeDashoffset = `${dashOffset}`;
+      }
+
+      if (elapsed - lastCamAt > 140 || rawT >= 1) {
+        lastCamAt = elapsed;
+        setAnimateCamera(true);
+        setCamera(
+          clampCamera(
+            viewportSize.w / 2 - bx * followZoom,
+            safeCenterY - by * followZoom,
+            followZoom
+          )
+        );
+      }
+
+      if (rawT < 1) {
+        rafId = window.requestAnimationFrame(stepFrame);
+      } else {
+        // Ensure every ahead target fired even on very short frames
+        for (const target of ballAnim.targets) {
+          if (!hitSent.has(target.playerId)) {
+            hitSent.add(target.playerId);
+            onBallHitTargetRef.current?.(target.playerId);
+          }
+        }
+        if (ballBurstElRef.current) {
+          ballBurstElRef.current.style.opacity = '1';
+          ballBurstElRef.current.style.transform = `translate3d(${bx}px, ${by}px, 0) translate(-50%, -50%) scale(1.2)`;
+        }
+        doneTimer = window.setTimeout(() => {
+          onBallAnimCompleteRef.current?.();
+        }, 680);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(stepFrame);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (doneTimer !== null) window.clearTimeout(doneTimer);
+    };
+  }, [ballAnim?.id, ballPathData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pointer drag / pinch zoom handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -551,6 +803,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     return map;
   }, [roadblocks]);
 
+  const puddleMap = useMemo(() => {
+    const map = new Map<number, Puddle>();
+    puddles.forEach((pd) => map.set(pd.squareIndex, pd));
+    return map;
+  }, [puddles]);
+
   const rocketLaunchMap = useMemo(() => {
     const map = new Map<number, PlayerState[]>();
     players.forEach((p) => {
@@ -575,6 +833,19 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     }
     return set;
   }, [roadblockSelection, board, goalIndex, roadblockMap]);
+
+  const puddleCandidateSet = useMemo(() => {
+    if (!puddleSelection) return null;
+    const set = new Set<number>();
+    if (puddleSelection.step === 'select') {
+      board.forEach((sq) => {
+        if (sq.index >= 1 && sq.index < goalIndex && !puddleMap.has(sq.index)) {
+          set.add(sq.index);
+        }
+      });
+    }
+    return set;
+  }, [puddleSelection, board, goalIndex, puddleMap]);
 
   const warpCandidateSet = useMemo(() => {
     if (!warpSelection) return null;
@@ -772,12 +1043,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             bombExplosionAnim !== null && sq.index === bombExplosionAnim.centerIndex;
           const warpEntrance = warpEntranceMap.get(sq.index) ?? null;
           const roadblock = roadblockMap.get(sq.index) ?? null;
+          const puddle = puddleMap.get(sq.index) ?? null;
           const rocketLaunchers = rocketLaunchMap.get(sq.index) ?? [];
           const isWarpCandidate = warpCandidateSet ? warpCandidateSet.has(sq.index) : false;
           const isChosenEntrance = warpSelection?.entranceIndex === sq.index;
           const isChosenExit = warpSelection?.exitIndex === sq.index;
           const isRbCandidate = roadblockCandidateSet ? roadblockCandidateSet.has(sq.index) : false;
           const isChosenRb = roadblockSelection?.squareIndex === sq.index;
+          const isPdCandidate = puddleCandidateSet ? puddleCandidateSet.has(sq.index) : false;
+          const isChosenPd = puddleSelection?.squareIndex === sq.index;
           const isWarpDimmed =
             warpCandidateSet !== null &&
             !isWarpCandidate &&
@@ -787,7 +1061,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             roadblockCandidateSet !== null &&
             !isRbCandidate &&
             !isChosenRb;
-          const isDimmed = isWarpDimmed || isRbDimmed;
+          const isPdDimmed =
+            puddleCandidateSet !== null &&
+            !isPdCandidate &&
+            !isChosenPd;
+          const isDimmed = isWarpDimmed || isRbDimmed || isPdDimmed;
           const isEntranceStep = warpSelection?.step === 'entrance';
           const isExitStep = warpSelection?.step === 'exit';
 
@@ -813,9 +1091,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 height: nodeH,
                 transform: 'translate(-50%, -50%)',
                 zIndex:
-                  isChosenEntrance || isChosenExit || isChosenRb
+                  isChosenEntrance || isChosenExit || isChosenRb || isChosenPd
                     ? 42
-                    : isWarpCandidate || isRbCandidate
+                    : isWarpCandidate || isRbCandidate || isPdCandidate
                     ? 38
                     : isHighlightedSquare
                     ? 40
@@ -827,7 +1105,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 isDimmed ? 'opacity-30 grayscale-[35%]' : 'opacity-100'
               }`}
             >
-              {/* Floating label for chosen Entrance / Exit / Roadblock during placement */}
+              {/* Floating label for chosen Entrance / Exit / Roadblock / Puddle during placement */}
               {isChosenEntrance && (
                 <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-full bg-fuchsia-600 text-white text-xs font-extrabold border-2 border-white shadow-md whitespace-nowrap">
                   いりぐち
@@ -841,6 +1119,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               {isChosenRb && (
                 <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-full bg-orange-600 text-white text-xs font-extrabold border-2 border-white shadow-md whitespace-nowrap">
                   🚧 ここ！
+                </span>
+              )}
+              {isChosenPd && (
+                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-full bg-sky-600 text-white text-xs font-extrabold border-2 border-white shadow-md whitespace-nowrap">
+                  💦 ここ！
                 </span>
               )}
 
@@ -882,6 +1165,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     }
                     return;
                   }
+                  if (puddleSelection) {
+                    if (isPdCandidate) {
+                      onSelectPuddleSquare?.(sq.index);
+                    }
+                    return;
+                  }
                   onSelectSquare?.(sq);
                 }}
                 className={`relative w-full h-full flex flex-col items-center justify-center transition-transform cursor-pointer focus-visible:outline-none ${
@@ -897,12 +1186,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     ? 'ring-[5px] ring-sky-600 scale-110'
                     : isChosenRb
                     ? 'ring-[5px] ring-orange-600 scale-110'
+                    : isChosenPd
+                    ? 'ring-[5px] ring-sky-600 scale-110'
                     : isWarpCandidate && isEntranceStep
                     ? 'animate-warp-entrance scale-105 hover:scale-115'
                     : isWarpCandidate && isExitStep
                     ? 'animate-warp-exit scale-105 hover:scale-115'
                     : isRbCandidate
                     ? 'animate-roadblock-candidate scale-105 hover:scale-115'
+                    : isPdCandidate
+                    ? 'animate-puddle-candidate scale-105 hover:scale-115'
                     : isHighlightedSquare
                     ? 'ring-4 ring-sky-400 scale-110'
                     : isCurrentSquare
@@ -920,15 +1213,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     ? '#F0F9FF'
                     : isRbCandidate || isChosenRb
                     ? '#FFFBEB'
+                    : isPdCandidate || isChosenPd
+                    ? '#E0F2FE'
                     : isNormal
                     ? '#FFFFFF'
                     : isMasterDiceSq
                     ? undefined
                     : vis.bg,
                   border: `${
-                    isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
+                    isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb || isPdCandidate || isChosenPd
                       ? 5
-                      : roadblock
+                      : roadblock || puddle
                       ? 4.5
                       : isGoal || isStart || isMasterDiceSq
                       ? 4
@@ -944,6 +1239,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       ? '#0284C7'
                       : isChosenRb || isRbCandidate
                       ? '#EA580C'
+                      : isChosenPd || isPdCandidate
+                      ? '#0284C7'
+                      : puddle
+                      ? '#0284C7'
                       : roadblock
                       ? '#EA580C'
                       : warpEntrance
@@ -955,9 +1254,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       : vis.border
                   }`,
                   boxShadow:
-                    isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb
+                    isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb || isPdCandidate || isChosenPd
                       ? undefined
-                      : `0 5px 0 ${roadblock ? '#9A3412' : isNormal ? '#604832' : vis.lip}`,
+                      : `0 5px 0 ${puddle ? '#0369A1' : roadblock ? '#9A3412' : isNormal ? '#604832' : vis.lip}`,
                 }}
               >
                 {/* Bomb blast zone badge on squares within ±3 */}
@@ -974,6 +1273,33 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   </span>
                 )}
 
+                {/* Placed Puddle glossy SVG splash & badge */}
+                {(puddle || isChosenPd) && (
+                  <>
+                    <svg
+                      viewBox="0 0 80 42"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-1/2 w-[92%] h-auto opacity-80 animate-puddle-ripple"
+                      style={{ zIndex: 5 }}
+                    >
+                      <path
+                        d="M14,26 C8,19 16,9 29,12 C34,4 50,5 55,13 C68,11 75,21 67,29 C63,36 47,38 38,34 C25,40 11,35 14,26 Z"
+                        fill="#38BDF8"
+                        stroke="#0284C7"
+                        strokeWidth="2.5"
+                      />
+                      <ellipse cx="30" cy="18" rx="9" ry="3.5" fill="#E0F2FE" opacity="0.85" />
+                      <circle cx="52" cy="24" r="3" fill="#BAE6FD" opacity="0.9" />
+                    </svg>
+                    <span
+                      className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 rounded-full bg-sky-100 border-2 border-sky-600 text-sky-900 shadow-sm text-[10px] font-black leading-none whitespace-nowrap"
+                      title="水たまり（とまると 2かい おやすみ）"
+                    >
+                      💦2回
+                    </span>
+                  </>
+                )}
+
                 {/* Placed Roadblock hazard bar & icon */}
                 {(roadblock || isChosenRb) && (
                   <>
@@ -982,7 +1308,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       className="pointer-events-none absolute inset-x-1 bottom-0.5 h-2 rounded-full roadblock-hazard-stripe border border-black/35 opacity-95"
                     />
                     <span
-                      className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 rounded-full bg-amber-100 border-2 border-orange-600 shadow-sm text-sm leading-none whitespace-nowrap"
+                      className={`absolute left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 rounded-full bg-amber-100 border-2 border-orange-600 shadow-sm text-sm leading-none whitespace-nowrap ${
+                        puddle || isChosenPd ? '-top-5' : '-bottom-3'
+                      }`}
                       title="行き止まり（1どだけ ストップ）"
                     >
                       🚧
@@ -1531,11 +1859,121 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     }}
                   >
                     {item.blockedByCharm
-                      ? `🧿 ${item.name} ガード！`
+                      ? item.charmBroke
+                        ? `🧿 ${item.name} ガード！（こわれた！）`
+                        : `🧿 ${item.name} ガード！`
                       : `💥 ${item.name} −${item.backSteps}マス！`}
                   </div>
                 );
               })}
+            </div>
+          );
+        })()}
+
+        {/* Course-Following Flying Ball Animation Overlay */}
+        {ballAnim && ballPathData && (() => {
+          const variant =
+            BALL_VARIANTS.find((b) => b.id === ballAnim.ballKind) ?? BALL_VARIANTS[0];
+          const initPt = ballPathData.pts[0];
+          return (
+            <div key={`ball-anim-${ballAnim.id}`} className="pointer-events-none" aria-hidden="true">
+              {/* Comet trail sweeping along the exact winding course from shooter to goal */}
+              <svg
+                width={layout.width}
+                height={layout.height}
+                viewBox={`0 0 ${layout.width} ${layout.height}`}
+                className="absolute inset-0 pointer-events-none"
+                style={{ zIndex: 46 }}
+              >
+                <path
+                  ref={ballTrailGlowRef}
+                  d={ballPathData.d}
+                  pathLength={1000}
+                  strokeDasharray="1000"
+                  strokeDashoffset="1000"
+                  fill="none"
+                  stroke={variant.trailHex}
+                  strokeWidth="26"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.45"
+                />
+                <path
+                  ref={ballTrailPathRef}
+                  d={ballPathData.d}
+                  pathLength={1000}
+                  strokeDasharray="1000"
+                  strokeDashoffset="1000"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.92"
+                />
+              </svg>
+
+              {/* Ground shadow tracking below bouncing ball */}
+              <div
+                ref={ballShadowRef}
+                className="absolute top-0 left-0 w-12 h-4 rounded-full bg-black/30 blur-[2px] pointer-events-none"
+                style={{
+                  zIndex: 66,
+                  transform: `translate3d(${initPt.x}px, ${initPt.y + 24}px, 0) translate(-50%, -50%)`,
+                }}
+              />
+
+              {/* Spinning inline-SVG sports ball */}
+              <div
+                ref={ballElRef}
+                className="absolute top-0 left-0 w-16 h-16 pointer-events-none will-change-transform"
+                style={{
+                  zIndex: 72,
+                  transform: `translate3d(${initPt.x}px, ${initPt.y}px, 0) translate(-50%, -50%)`,
+                }}
+              >
+                {renderSportsBallSvg(ballAnim.ballKind)}
+              </div>
+
+              {/* Goal impact burst */}
+              <div
+                ref={ballBurstElRef}
+                className="absolute top-0 left-0 w-24 h-24 rounded-full border-[6px] border-amber-300 bg-yellow-100/40 flex items-center justify-center text-4xl pointer-events-none transition-all duration-300"
+                style={{
+                  zIndex: 71,
+                  opacity: 0,
+                  transform: `translate3d(${initPt.x}px, ${initPt.y}px, 0) translate(-50%, -50%) scale(0.4)`,
+                }}
+              >
+                💥
+              </div>
+
+              {/* Per-player hit popups triggered right when the ball strikes them */}
+              {ballAnim.targets
+                .filter((t) => ballAnim.hitPlayerIds.includes(t.playerId))
+                .map((item) => {
+                  const pt = layout.nodes[item.fromPos];
+                  if (!pt) return null;
+                  return (
+                    <div
+                      key={`ball-hit-${ballAnim.id}-${item.playerId}`}
+                      className="pointer-events-none absolute animate-bomb-popup px-2.5 py-1 rounded-full border-2 border-white shadow-lg whitespace-nowrap text-xs sm:text-sm font-black"
+                      style={{
+                        left: pt.x,
+                        top: pt.y - 34,
+                        zIndex: 76,
+                        backgroundColor: item.blockedByCharm ? '#16A34A' : variant.colorHex,
+                        color: item.blockedByCharm ? '#DCFCE7' : '#FEF08A',
+                      }}
+                    >
+                      {item.blockedByCharm
+                        ? item.charmBroke
+                          ? `🧿 ${item.name} ガード！（こわれた！）`
+                          : `🧿 ${item.name} ガード！`
+                        : `${variant.emoji} ${item.name} −7マス！`}
+                    </div>
+                  );
+                })}
             </div>
           );
         })()}
