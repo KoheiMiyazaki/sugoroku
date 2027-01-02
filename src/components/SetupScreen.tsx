@@ -16,6 +16,7 @@ import {
 import {
   CHARACTER_CATEGORIES,
   COURSE_OPTIONS,
+  DEFAULT_JAPAN_REQUIRED_PREFECTURES,
   GAME_CONFIG,
   PLAYER_COLORS,
   getCharacterById,
@@ -180,7 +181,10 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               </p>
               <p className="text-xs sm:text-sm font-bold text-[#92400E]">
                 {savedGame.players.length}にん · ラウンド {savedGame.roundNumber} ·{' '}
-                {savedGame.board.length}マス
+                {savedGame.settings?.courseId === 'japan' ||
+                savedGame.board.some((s) => s.type === 'prefecture')
+                  ? `🗾 日本いっしゅう（もくひょう ${savedGame.settings?.japanRequiredPrefectures ?? DEFAULT_JAPAN_REQUIRED_PREFECTURES}都道府県）`
+                  : `${savedGame.board.length}マス`}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -240,26 +244,34 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             {/* Course Selector */}
             <div className="lg:col-span-5 space-y-2">
               <p className="text-xs font-extrabold text-[#5C6154]">コースの ながさ</p>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 {COURSE_OPTIONS.map((course) => {
                   const active = settings.courseId === course.id;
+                  const isJapan = course.id === 'japan';
                   return (
                     <button
                       key={course.id}
                       type="button"
                       onClick={() => onUpdateSettings({ courseId: course.id })}
-                      className={`px-1.5 py-2.5 rounded-2xl border-2 text-center transition-all ${
+                      className={`px-1 py-2.5 rounded-2xl border-2 text-center transition-all ${
                         active
-                          ? 'bg-[#FFF8DE] border-[#F59E0B] shadow-[0_3px_0_#D97706] text-[#78350F]'
+                          ? isJapan
+                            ? 'bg-[#E0F2FE] border-[#0284C7] shadow-[0_3px_0_#0369A1] text-[#0C4A6E]'
+                            : 'bg-[#FFF8DE] border-[#F59E0B] shadow-[0_3px_0_#D97706] text-[#78350F]'
                           : 'bg-white border-[#DFE5D2] text-[#5C6154] hover:bg-[#F8FAF3]'
                       }`}
                     >
                       <div className="text-lg leading-none" aria-hidden="true">
                         {course.emoji}
                       </div>
-                      <div className="mt-1 text-xs font-extrabold whitespace-nowrap">
-                        {course.totalSquares}マス
+                      <div className="mt-1 text-[11px] sm:text-xs font-extrabold whitespace-nowrap">
+                        {isJapan ? '日本いっしゅう' : `${course.totalSquares}マス`}
                       </div>
+                      {isJapan && (
+                        <div className="text-[9px] font-bold opacity-80 whitespace-nowrap leading-tight">
+                          47都道府県
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -330,6 +342,71 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Japan Tour Required Prefectures Selector */}
+          {settings.courseId === 'japan' && (
+            <div className="pt-4 border-t border-[#E2EBD4] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <p className="text-xs font-extrabold text-[#0C4A6E]">
+                  🗾 ゴールに ひつような 都道府県（とどうふけん）の数
+                </p>
+                <p className="text-[11px] sm:text-xs font-bold text-[#5C6154]">
+                  ぜんぶで47都道府県！とまると ごとうちクイズ（せいかいで つぎ＋3マス！）
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      japanRequiredPrefectures: Math.max(
+                        1,
+                        (settings.japanRequiredPrefectures ??
+                          DEFAULT_JAPAN_REQUIRED_PREFECTURES) - 1
+                      ),
+                    })
+                  }
+                  disabled={
+                    (settings.japanRequiredPrefectures ??
+                      DEFAULT_JAPAN_REQUIRED_PREFECTURES) <= 1
+                  }
+                  aria-label="ゴールに必要な都道府県数をへらす"
+                  className="w-10 h-10 rounded-xl bg-white border-2 border-[#38BDF8] shadow-[0_2px_0_#0284C7] flex items-center justify-center hover:bg-sky-50 active:translate-y-0.5 disabled:opacity-40"
+                >
+                  <Minus className="w-4 h-4 text-[#0C4A6E]" />
+                </button>
+                <div className="min-w-[6.5rem] text-center py-1.5 px-3 rounded-xl bg-[#E0F2FE] border border-[#7DD3FC]">
+                  <span className="font-num text-xl font-extrabold text-[#0C4A6E] leading-none">
+                    {settings.japanRequiredPrefectures ??
+                      DEFAULT_JAPAN_REQUIRED_PREFECTURES}
+                  </span>
+                  <span className="ml-1 text-xs font-extrabold text-[#0369A1]">
+                    / 47
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      japanRequiredPrefectures: Math.min(
+                        47,
+                        (settings.japanRequiredPrefectures ??
+                          DEFAULT_JAPAN_REQUIRED_PREFECTURES) + 1
+                      ),
+                    })
+                  }
+                  disabled={
+                    (settings.japanRequiredPrefectures ??
+                      DEFAULT_JAPAN_REQUIRED_PREFECTURES) >= 47
+                  }
+                  aria-label="ゴールに必要な都道府県数をふやす"
+                  className="w-10 h-10 rounded-xl bg-white border-2 border-[#38BDF8] shadow-[0_2px_0_#0284C7] flex items-center justify-center hover:bg-sky-50 active:translate-y-0.5 disabled:opacity-40"
+                >
+                  <Plus className="w-4 h-4 text-[#0C4A6E]" />
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Player Registration Cards */}

@@ -9,6 +9,7 @@ interface TurnCutInProps {
   isBonus?: boolean;
   rank?: number;
   remainingSteps?: number;
+  japanProgress?: { cleared: number; required: number };
   onDismiss: () => void;
 }
 
@@ -21,6 +22,7 @@ export const TurnCutIn: React.FC<TurnCutInProps> = ({
   isBonus = false,
   rank,
   remainingSteps,
+  japanProgress,
   onDismiss,
 }) => {
   const color = getColorById(player.colorId);
@@ -82,8 +84,15 @@ export const TurnCutIn: React.FC<TurnCutInProps> = ({
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 text-[#2A2B25] text-[11px] sm:text-sm font-extrabold shadow-sm">
                   {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '🏁'}
                   <span>{rank}位</span>
-                  {remainingSteps !== undefined && remainingSteps > 0 && (
-                    <span className="opacity-75">· あと{remainingSteps}</span>
+                  {japanProgress ? (
+                    <span className="opacity-80">
+                      · 🗾 {japanProgress.cleared}/{japanProgress.required}
+                    </span>
+                  ) : (
+                    remainingSteps !== undefined &&
+                    remainingSteps > 0 && (
+                      <span className="opacity-75">· あと{remainingSteps}</span>
+                    )
                   )}
                 </span>
               )}

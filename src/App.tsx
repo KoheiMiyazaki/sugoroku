@@ -36,6 +36,7 @@ import {
   BALL_VARIANTS,
   CHARACTER_DATA,
   DEFAULT_ITEM_RATIOS,
+  DEFAULT_JAPAN_REQUIRED_PREFECTURES,
   DEFAULT_MAX_WARP_TUNNELS,
   DEFAULT_SQUARE_RATIOS,
   GAME_CONFIG,
@@ -47,6 +48,15 @@ import {
   getItemById,
   pickRandomItemId,
 } from './data/gameData';
+import {
+  JAPAN_PREFECTURE_MAP,
+  circularDistance,
+  circularForwardDistance,
+  generateJapanTourBoard,
+  pickJapanQuiz,
+} from './data/japanTourData';
+import { withInlineKana } from './utils/furigana';
+import { RubyText } from './components/RubyText';
 import type {
   ActiveBomb,
   ActiveEventModal,
@@ -214,6 +224,8 @@ export default function App() {
 
   // Active gameplay state
   const [board, setBoard] = useState<BoardSquare[]>([]);
+  const [japanStartIndex, setJapanStartIndex] = useState<number>(0);
+  const [japanGoalIndex, setJapanGoalIndex] = useState<number>(0);
   const [players, setPlayers] = useState<PlayerState[]>([]);
   const [warpTunnels, setWarpTunnels] = useState<WarpTunnel[]>([]);
   const [roadblocks, setRoadblocks] = useState<Roadblock[]>([]);
@@ -253,6 +265,7 @@ export default function App() {
   const [rollOverlayReverse, setRollOverlayReverse] = useState(false);
   const [rollOverlayStar, setRollOverlayStar] = useState(false);
   const [rollOverlayMaster, setRollOverlayMaster] = useState(false);
+  const [rollOverlayQuizBonus, setRollOverlayQuizBonus] = useState(0);
   const [isIntroOverview, setIsIntroOverview] = useState(false);
   const [focusTrigger, setFocusTrigger] = useState(0);
   const [turnPhase, setTurnPhase] = useState<TurnPhase>('IDLE');
@@ -437,6 +450,8 @@ export default function App() {
       finishCount,
       settings,
       lastDiceValue: diceValue,
+      japanStartIndex,
+      japanGoalIndex,
       updatedAt: Date.now(),
     };
     saveActiveGame(state);
@@ -452,10 +467,20 @@ export default function App() {
     finishCount,
     settings,
     diceValue,
+    japanStartIndex,
+    japanGoalIndex,
   ]);
 
   const currentPlayer = players[currentPlayerIndex] ?? null;
-  const goalIndex = Math.max(0, board.length - 1);
+  const isJapanTour = useMemo(
+    () => board.some((sq) => sq.type === 'prefecture'),
+    [board]
+  );
+  const japanRequiredPrefectures =
+    settings.japanRequiredPrefectures ?? DEFAULT_JAPAN_REQUIRED_PREFECTURES;
+  const goalIndex = isJapanTour
+    ? japanGoalIndex
+    : Math.max(0, board.length - 1);
 
   const sortedForRanking = useMemo(() => {
     return [...players].sort((a, b) => {
@@ -464,9 +489,18 @@ export default function App() {
       }
       if (a.finishedRank !== null) return -1;
       if (b.finishedRank !== null) return 1;
+      if (isJapanTour) {
+        const diff =
+          (b.clearedPrefectures?.length ?? 0) -
+          (a.clearedPrefectures?.length ?? 0);
+        if (diff !== 0) return diff;
+        const da = circularForwardDistance(a.position, goalIndex, board.length);
+        const db = circularForwardDistance(b.position, goalIndex, board.length);
+        return da - db;
+      }
       return b.position - a.position;
     });
-  }, [players]);
+  }, [players, isJapanTour, goalIndex, board.length]);
 
   // Setup handlers
   const handleChangePlayerCount = (count: number) => {
@@ -555,12 +589,27 @@ export default function App() {
       commentary.warmup();
       resultsRecordedRef.current = false;
       prevLeaderIdRef.current = null;
-      const freshBoard = generateBoard(courseId, settings.squareRatios);
+      const isJapanCourse = courseId === 'japan';
+      let freshBoard: BoardSquare[];
+      let initialPos = 0;
+      let nextJapanStart = 0;
+      let nextJapanGoal = 0;
+      let startPrefCode: number | null = null;
+      if (isJapanCourse) {
+        const generated = generateJapanTourBoard(settings.squareRatios);
+        freshBoard = generated.board;
+        initialPos = generated.startIndex;
+        nextJapanStart = generated.startIndex;
+        nextJapanGoal = generated.goalIndex;
+        startPrefCode = generated.startPrefectureCode;
+      } else {
+        freshBoard = generateBoard(courseId, settings.squareRatios);
+      }
       const freshPlayers: PlayerState[] = configs.map((c, idx) => ({
         ...c,
         name:
           c.name.trim().slice(0, GAME_CONFIG.maxPlayerNameLength) || `P${idx + 1}`,
-        position: 0,
+        position: initialPos,
         skipTurns: 0,
         extraRolls: 0,
         finishedRank: null,
@@ -572,8 +621,12 @@ export default function App() {
         reverseDiceTurns: 0,
         activeBombs: [],
         masterDicePending: false,
+        clearedPrefectures: startPrefCode !== null ? [startPrefCode] : [],
+        nextTurnBonusSteps: 0,
       }));
       setBoard(freshBoard);
+      setJapanStartIndex(nextJapanStart);
+      setJapanGoalIndex(nextJapanGoal);
       setPlayers(freshPlayers);
       setWarpTunnels([]);
       setRoadblocks([]);
@@ -603,6 +656,7 @@ export default function App() {
       setRollOverlayReverse(false);
       setRollOverlayStar(false);
       setRollOverlayMaster(false);
+      setRollOverlayQuizBonus(0);
       setActiveEvent(null);
       setActiveEffect(null);
       setGoalModalPlayer(null);
@@ -617,7 +671,9 @@ export default function App() {
       soundFX.forward(settings.soundEnabled);
       const token = ++turnTokenRef.current;
       const introVoiceDone = commentary.say(settings.commentaryEnabled, 'gameStart');
-      const goalIdx = Math.max(0, freshBoard.length - 1);
+      const goalIdx = isJapanCourse
+        ? nextJapanGoal
+        : Math.max(0, freshBoard.length - 1);
       schedule(() => {
         setIsIntroOverview(false);
         setFocusTrigger((n) => n + 1);
@@ -658,6 +714,16 @@ export default function App() {
         : sq
     );
     setBoard(migratedBoard);
+    const savedStart =
+      typeof savedGame.japanStartIndex === 'number'
+        ? savedGame.japanStartIndex
+        : migratedBoard.findIndex((s) => s.isJapanStart);
+    const savedGoal =
+      typeof savedGame.japanGoalIndex === 'number'
+        ? savedGame.japanGoalIndex
+        : migratedBoard.findIndex((s) => s.isJapanGoal);
+    setJapanStartIndex(Math.max(0, savedStart));
+    setJapanGoalIndex(Math.max(0, savedGoal));
     setPlayers(
       savedGame.players.map((p, idx) => {
         const safeItems = Array.isArray(p.items) ? p.items : [];
@@ -677,6 +743,13 @@ export default function App() {
               : 0,
           activeBombs: Array.isArray(p.activeBombs) ? p.activeBombs : [],
           masterDicePending: Boolean(p.masterDicePending),
+          clearedPrefectures: Array.isArray(p.clearedPrefectures)
+            ? p.clearedPrefectures
+            : [],
+          nextTurnBonusSteps:
+            typeof p.nextTurnBonusSteps === 'number' && Number.isFinite(p.nextTurnBonusSteps)
+              ? Math.max(0, Math.round(p.nextTurnBonusSteps))
+              : 0,
         };
       })
     );
@@ -810,12 +883,24 @@ export default function App() {
             }
             if (a.finishedRank !== null) return -1;
             if (b.finishedRank !== null) return 1;
+            if (isJapanTour) {
+              const diff =
+                (b.clearedPrefectures?.length ?? 0) -
+                (a.clearedPrefectures?.length ?? 0);
+              if (diff !== 0) return diff;
+              return (
+                circularForwardDistance(a.position, goalIndex, board.length) -
+                circularForwardDistance(b.position, goalIndex, board.length)
+              );
+            }
             return b.position - a.position;
           });
           const rankIdx = ordered.findIndex((p) => p.id === player.id);
           return {
             rank: rankIdx >= 0 ? rankIdx + 1 : undefined,
-            remainingSteps: Math.max(0, goalIndex - player.position),
+            remainingSteps: isJapanTour
+              ? circularForwardDistance(player.position, goalIndex, board.length)
+              : Math.max(0, goalIndex - player.position),
           };
         };
 
@@ -1074,9 +1159,12 @@ export default function App() {
 
             afterBlastPlayers = afterBlastPlayers.map((p) => {
               if (p.finishedRank !== null || p.activeRocket) return p;
-              if (Math.abs(p.position - centerPos) <= 3) {
+              const inBlast = isJapanTour
+                ? circularDistance(p.position, centerPos, board.length) <= 3
+                : Math.abs(p.position - centerPos) <= 3;
+              if (inBlast) {
                 const backSteps = 3 + Math.floor(Math.random() * 6); // 3〜8マス（プレイヤーごとにランダム）
-                const canGuard = p.position > 0 && p.items.includes('charm');
+                const canGuard = (isJapanTour || p.position > 0) && p.items.includes('charm');
                 if (canGuard) {
                   const { player: afterCharm, broke } = consumeOneCharmCharge(p);
                   affected.push({
@@ -1090,7 +1178,9 @@ export default function App() {
                   });
                   return afterCharm;
                 }
-                const toPos = Math.max(0, p.position - backSteps);
+                const toPos = isJapanTour
+                  ? ((p.position - backSteps) % board.length + board.length) % board.length
+                  : Math.max(0, p.position - backSteps);
                 affected.push({
                   playerId: p.id,
                   name: p.name,
@@ -1283,32 +1373,53 @@ export default function App() {
       isFromEvent = false,
       skipPuddle = false
     ) => {
-      const p = updatedPlayers[playerIndex];
+      let p = updatedPlayers[playerIndex];
       const square = board[p.position];
       if (!square) {
         advanceTurn(updatedPlayers);
         return;
       }
 
+      // 日本いっしゅう：都道府県マス到着（ワープ・ホイッスル・いれかえ含む）でクリア記録
+      if (isJapanTour && square.type === 'prefecture' && square.prefectureCode !== undefined) {
+        const prevCleared = p.clearedPrefectures ?? [];
+        if (!prevCleared.includes(square.prefectureCode)) {
+          const nextCleared = [...prevCleared, square.prefectureCode];
+          p = { ...p, clearedPrefectures: nextCleared };
+          updatedPlayers = updatedPlayers.map((pl, i) => (i === playerIndex ? p : pl));
+          setPlayers(updatedPlayers);
+        }
+      }
+
+      const clearedCount = p.clearedPrefectures?.length ?? 0;
+      const isGoalEligible = !isJapanTour || clearedCount >= japanRequiredPrefectures;
+
       // 現在のトップ（1位）判定（逆転実況用）
       const activeRankings = updatedPlayers
         .filter((pl) => pl.finishedRank === null)
-        .sort((a, b) => b.position - a.position);
+        .sort((a, b) =>
+          isJapanTour
+            ? (b.clearedPrefectures?.length ?? 0) - (a.clearedPrefectures?.length ?? 0)
+            : b.position - a.position
+        );
       const currentLeader = activeRankings[0] ?? null;
       const isLeadChange =
         updatedPlayers.length >= 2 &&
         currentLeader !== null &&
         currentLeader.id === p.id &&
-        currentLeader.position > 0 &&
+        (isJapanTour ? clearedCount > 1 : currentLeader.position > 0) &&
         prevLeaderIdRef.current !== null &&
         prevLeaderIdRef.current !== p.id &&
         !updatedPlayers.some((pl) => pl.finishedRank === 1);
-      if (currentLeader && currentLeader.position > 0) {
+      if (currentLeader && (isJapanTour ? (currentLeader.clearedPrefectures?.length ?? 0) > 1 : currentLeader.position > 0)) {
         prevLeaderIdRef.current = currentLeader.id;
       }
 
       // Check GOAL
-      if (p.position >= goalIndex) {
+      const reachedGoal = isJapanTour
+        ? p.position === goalIndex && isGoalEligible
+        : p.position >= goalIndex;
+      if (reachedGoal) {
         const nextRank =
           updatedPlayers.filter((pl) => pl.finishedRank !== null).length + 1;
         const rankedPlayer: PlayerState = {
@@ -1478,7 +1589,11 @@ export default function App() {
 
       // Don't chain nested events endlessly if moved by a previous event
       if (isFromEvent || square.type === 'normal' || square.type === 'start') {
-        const remainingToGoal = goalIndex - p.position;
+        const remainingToGoal = isJapanTour
+          ? isGoalEligible
+            ? circularForwardDistance(p.position, goalIndex, board.length)
+            : -1
+          : goalIndex - p.position;
         if (isLeadChange) {
           soundFX.leadChange(settings.soundEnabled);
           triggerEffect({
@@ -1521,7 +1636,19 @@ export default function App() {
 
       // Trigger Event Modal
       setTurnPhase('EVENT');
-      if (square.type === 'quiz') {
+      if (square.type === 'prefecture' && square.prefectureCode !== undefined) {
+        const quiz = pickJapanQuiz(square.prefectureCode);
+        soundFX.tap(settings.soundEnabled);
+        commentary.say(settings.commentaryEnabled, 'quizAppear', {
+          name: p.name,
+        });
+        setActiveEvent({
+          square,
+          playerId: p.id,
+          quiz,
+          quizResult: undefined,
+        });
+      } else if (square.type === 'quiz') {
         soundFX.tap(settings.soundEnabled);
         commentary.say(settings.commentaryEnabled, 'quizAppear', {
           name: p.name,
@@ -1633,6 +1760,8 @@ export default function App() {
     [
       board,
       goalIndex,
+      isJapanTour,
+      japanRequiredPrefectures,
       puddles,
       warpTunnels,
       advanceTurn,
@@ -1709,10 +1838,12 @@ export default function App() {
       let remainingCharms = getTotalCharmCharges(mover);
       const brokenRoadblocks: { rbId: string; squareIndex: number; stepIdx: number }[] = [];
 
+      const totalSquares = Math.max(1, board.length);
       if (delta > 0) {
         let current = startPos;
         let remaining = delta;
         let bouncing = false;
+        const projectedCleared = new Set<number>(mover.clearedPrefectures ?? []);
 
         while (remaining > 0) {
           if (!bouncing) {
@@ -1738,36 +1869,63 @@ export default function App() {
                 }
               }
             }
-            if (current >= goalIndex) {
+            const isGoalHere = isJapanTour
+              ? steps.length > 0 &&
+                current === goalIndex &&
+                projectedCleared.size >= japanRequiredPrefectures
+              : current >= goalIndex;
+            if (isGoalHere) {
               if (settings.exactGoal) {
-                bouncing = true;
-                overshoot = remaining;
-                const projectedEnd = Math.max(0, goalIndex - overshoot);
-                if (projectedEnd < startPos && remainingCharms > 0) {
-                  charmStopsBounce = true;
-                  remainingCharms -= 1;
+                if (!isJapanTour) {
+                  bouncing = true;
+                  overshoot = remaining;
+                  const projectedEnd = Math.max(0, goalIndex - overshoot);
+                  if (projectedEnd < startPos && remainingCharms > 0) {
+                    charmStopsBounce = true;
+                    remainingCharms -= 1;
+                  }
+                  continue;
                 }
-                continue;
+                // 日本いっしゅう（ピッタリのみ）：通過したときは折り返さず、周回方向のまま通り過ぎる
+              } else {
+                // 超えてもOK：ゴール到着時点でストップしてゴール判定へ
+                break;
               }
-              // 超えてもOK：ゴール到着時点でストップしてゴール判定へ
-              break;
             }
-            current += 1;
+            current = isJapanTour ? (current + 1) % totalSquares : current + 1;
+            const enteredSq = board[current];
+            if (
+              isJapanTour &&
+              enteredSq?.type === 'prefecture' &&
+              enteredSq.prefectureCode !== undefined
+            ) {
+              projectedCleared.add(enteredSq.prefectureCode);
+            }
             steps.push({ pos: current, isBounce: false });
             remaining -= 1;
           } else {
             if (charmStopsBounce && current <= startPos) {
               break;
             }
-            current = Math.max(0, current - 1);
+            current = isJapanTour
+              ? ((current - 1) % totalSquares + totalSquares) % totalSquares
+              : Math.max(0, current - 1);
             steps.push({ pos: current, isBounce: true });
             remaining -= 1;
           }
         }
       } else {
-        const target = Math.max(0, startPos + delta);
-        for (let p = startPos - 1; p >= target; p--) {
-          steps.push({ pos: p, isBounce: false });
+        const backCount = Math.abs(delta);
+        if (isJapanTour) {
+          for (let s = 1; s <= backCount; s++) {
+            const p = ((startPos - s) % totalSquares + totalSquares) % totalSquares;
+            steps.push({ pos: p, isBounce: false });
+          }
+        } else {
+          const target = Math.max(0, startPos + delta);
+          for (let p = startPos - 1; p >= target; p--) {
+            steps.push({ pos: p, isBounce: false });
+          }
         }
       }
 
@@ -1870,8 +2028,73 @@ export default function App() {
 
           latestPlayers = latestPlayers.map((pl, i) => {
             if (i === playerIndex) {
+              const enteredSq = board[step.pos];
+              let nextCleared = pl.clearedPrefectures ?? [];
+              let justClearedPref = false;
+              if (
+                isJapanTour &&
+                enteredSq?.type === 'prefecture' &&
+                enteredSq.prefectureCode !== undefined &&
+                !nextCleared.includes(enteredSq.prefectureCode)
+              ) {
+                nextCleared = [...nextCleared, enteredSq.prefectureCode];
+                justClearedPref = true;
+              }
+              if (
+                isJapanTour &&
+                step.pos === goalIndex &&
+                nextCleared.length < japanRequiredPrefectures
+              ) {
+                const remain = japanRequiredPrefectures - nextCleared.length;
+                soundFX.nearGoal(settings.soundEnabled);
+                triggerEffect(
+                  {
+                    kind: 'nearGoal',
+                    emoji: '🗾',
+                    label: `あと${remain}都道府県クリアしよう！`,
+                    sublabel: 'しゅうかいを つづけて ゴールを めざそう！',
+                    speedLines: true,
+                  },
+                  1400
+                );
+              } else if (
+                isJapanTour &&
+                step.pos === goalIndex &&
+                idx < steps.length - 1 &&
+                settings.exactGoal &&
+                nextCleared.length >= japanRequiredPrefectures
+              ) {
+                soundFX.nearGoal(settings.soundEnabled);
+                triggerEffect(
+                  {
+                    kind: 'nearGoal',
+                    emoji: '🏁',
+                    label: 'ゴール つうか！',
+                    sublabel: 'ピッタリ とまろう！',
+                    speedLines: true,
+                  },
+                  1400
+                );
+              } else if (justClearedPref && enteredSq) {
+                const clearedMeta =
+                  enteredSq.prefectureCode !== undefined
+                    ? JAPAN_PREFECTURE_MAP[enteredSq.prefectureCode]
+                    : undefined;
+                const kanaHint = clearedMeta
+                  ? `${clearedMeta.kana.replace(/(けん|ふ|と)$/, '')}・`
+                  : '';
+                triggerEffect(
+                  {
+                    kind: 'forward',
+                    emoji: enteredSq.emoji,
+                    label: `${enteredSq.title} クリア！`,
+                    sublabel: `${kanaHint}${nextCleared.length} / ${japanRequiredPrefectures}都道府県`,
+                  },
+                  700
+                );
+              }
               if (stepBreaks.length > 0) {
-                let nextPl = { ...pl, position: step.pos };
+                let nextPl: PlayerState = { ...pl, position: step.pos, clearedPrefectures: nextCleared };
                 stepBreaks.forEach(() => {
                   const res = consumeOneCharmCharge(nextPl);
                   nextPl = res.player;
@@ -1879,7 +2102,7 @@ export default function App() {
                 });
                 return nextPl;
               }
-              return { ...pl, position: step.pos };
+              return { ...pl, position: step.pos, clearedPrefectures: nextCleared };
             }
             if (
               isStarInvincible &&
@@ -1889,16 +2112,19 @@ export default function App() {
               !knockedByStarSet.has(pl.id)
             ) {
               knockedByStarSet.add(pl.id);
-              if (pl.position > 0 && pl.items.includes('charm')) {
+              if ((isJapanTour || pl.position > 0) && pl.items.includes('charm')) {
                 guardedNames.push(pl.name);
                 const res = consumeOneCharmCharge(pl);
                 if (res.broke) brokeGuardNames.push(pl.name);
                 return res.player;
               }
-              if (pl.position > 0) {
+              if (isJapanTour || pl.position > 0) {
                 bumpedNames.push(pl.name);
                 newlyKnockedIds.push(pl.id);
-                return { ...pl, position: Math.max(0, pl.position - 3) };
+                const backPos = isJapanTour
+                  ? ((pl.position - 3) % board.length + board.length) % board.length
+                  : Math.max(0, pl.position - 3);
+                return { ...pl, position: backPos };
               }
             }
             return pl;
@@ -2039,7 +2265,10 @@ export default function App() {
       });
     },
     [
+      board,
       goalIndex,
+      isJapanTour,
+      japanRequiredPrefectures,
       roadblocks,
       handleLandOnSquare,
       schedule,
@@ -2071,6 +2300,7 @@ export default function App() {
       const usedMultiplier = usedMaster ? 5 : activeDiceMultiplier;
       const usedGamble = activeGambleDice;
       const usedStar = activeStarBonus;
+      const usedQuizBonus = Math.max(0, currentPlayer.nextTurnBonusSteps ?? 0);
       // スター使用時は無敵モードで＋10マス前へ進む（逆サイコロをこのターン無効化）
       const isReverseRoll = !usedStar && (currentPlayer.reverseDiceTurns ?? 0) > 0;
       const finalValue = usedGamble
@@ -2078,12 +2308,16 @@ export default function App() {
           ? 1
           : 6
         : Math.floor(Math.random() * 6) + 1;
-      const baseSteps = finalValue * usedMultiplier + (usedStar ? 10 : 0);
+      const baseSteps =
+        finalValue * usedMultiplier +
+        (usedStar ? 10 : 0) +
+        (isReverseRoll ? 0 : usedQuizBonus);
       const effectiveSteps = isReverseRoll ? -baseSteps : baseSteps;
       setDiceValue(finalValue);
       setRollOverlayReverse(isReverseRoll);
       setRollOverlayStar(usedStar);
       setRollOverlayMaster(usedMaster);
+      setRollOverlayQuizBonus(isReverseRoll ? 0 : usedQuizBonus);
       setRollOverlayLanded(false);
       setRollId((n) => n + 1);
       setRollOverlayVisible(true);
@@ -2126,6 +2360,7 @@ export default function App() {
                 ...p,
                 turnsTaken: p.turnsTaken + 1,
                 masterDicePending: false,
+                nextTurnBonusSteps: isReverseRoll ? p.nextTurnBonusSteps ?? 0 : 0,
                 reverseDiceTurns: isReverseRoll
                   ? Math.max(0, (p.reverseDiceTurns ?? 0) - 1)
                   : (p.reverseDiceTurns ?? 0),
@@ -2141,6 +2376,7 @@ export default function App() {
           setRollOverlayReverse(false);
           setRollOverlayStar(false);
           setRollOverlayMaster(false);
+          setRollOverlayQuizBonus(0);
           setActiveDiceMultiplier(1);
           setActiveGambleDice(false);
           setActiveStarBonus(false);
@@ -2255,7 +2491,17 @@ export default function App() {
     const isCorrect = choiceIndex === activeEvent.quiz.answerIndex;
     if (isCorrect) {
       soundFX.correct(settings.soundEnabled);
-      if (activeEvent.quiz.difficulty === 'hard') {
+      if (activeEvent.quiz.isJapanQuiz) {
+        triggerEffect({
+          kind: 'quizHard',
+          emoji: '🗾',
+          label: 'だいせいかい！',
+          sublabel: 'つぎの ターンは ＋3マス すすめるよ！',
+          confetti: true,
+          speedLines: true,
+          flash: true,
+        });
+      } else if (activeEvent.quiz.difficulty === 'hard') {
         triggerShake();
         triggerEffect({
           kind: 'quizHard',
@@ -2375,6 +2621,25 @@ export default function App() {
       return;
     }
 
+    if (ev.square.type === 'prefecture' && ev.quiz) {
+      if (ev.quizResult === 'correct') {
+        const updated = players.map((p, i) =>
+          i === currentPlayerIndex
+            ? {
+                ...p,
+                quizSolved: p.quizSolved + 1,
+                nextTurnBonusSteps: (p.nextTurnBonusSteps ?? 0) + 3,
+              }
+            : p
+        );
+        setPlayers(updated);
+        advanceTurn(updated, false);
+      } else {
+        advanceTurn(players, false);
+      }
+      return;
+    }
+
     if (ev.square.type === 'quiz' && ev.quiz) {
       if (ev.quizResult === 'correct') {
         const updated = players.map((p, i) =>
@@ -2450,8 +2715,28 @@ export default function App() {
     }
 
     const updated = players.map((p, i) => {
-      if (i === currentPlayerIndex) return { ...p, position: targetPos };
-      if (i === targetIdx) return { ...p, position: myPos };
+      if (i === currentPlayerIndex) {
+        const destSq = board[targetPos];
+        const nextCleared =
+          isJapanTour &&
+          destSq?.type === 'prefecture' &&
+          destSq.prefectureCode !== undefined &&
+          !(p.clearedPrefectures ?? []).includes(destSq.prefectureCode)
+            ? [...(p.clearedPrefectures ?? []), destSq.prefectureCode]
+            : p.clearedPrefectures;
+        return { ...p, position: targetPos, clearedPrefectures: nextCleared };
+      }
+      if (i === targetIdx) {
+        const destSq = board[myPos];
+        const nextCleared =
+          isJapanTour &&
+          destSq?.type === 'prefecture' &&
+          destSq.prefectureCode !== undefined &&
+          !(p.clearedPrefectures ?? []).includes(destSq.prefectureCode)
+            ? [...(p.clearedPrefectures ?? []), destSq.prefectureCode]
+            : p.clearedPrefectures;
+        return { ...p, position: myPos, clearedPrefectures: nextCleared };
+      }
       return p;
     });
     setActiveEvent(null);
@@ -2505,6 +2790,9 @@ export default function App() {
 
   const canUseWarpPickaxe = useMemo(() => {
     if (!currentPlayer) return false;
+    if (isJapanTour) {
+      return board.length >= 3;
+    }
     const hasEntrance = board.some(
       (sq) => sq.index >= minWarpEntranceIndex && sq.index < goalIndex
     );
@@ -2512,25 +2800,25 @@ export default function App() {
       (sq) => sq.index >= 1 && goalIndex - sq.index > 6
     );
     return hasEntrance && hasExit;
-  }, [currentPlayer, board, goalIndex, minWarpEntranceIndex]);
+  }, [currentPlayer, board, goalIndex, minWarpEntranceIndex, isJapanTour]);
 
   const canUseRoadblock = useMemo(() => {
-    return board.some(
-      (sq) =>
-        sq.index >= 1 &&
-        sq.index < goalIndex &&
-        !roadblocks.some((rb) => rb.squareIndex === sq.index)
-    );
-  }, [board, goalIndex, roadblocks]);
+    return board.some((sq) => {
+      const okIdx = isJapanTour
+        ? sq.index !== goalIndex
+        : sq.index >= 1 && sq.index < goalIndex;
+      return okIdx && !roadblocks.some((rb) => rb.squareIndex === sq.index);
+    });
+  }, [board, goalIndex, roadblocks, isJapanTour]);
 
   const canUsePuddle = useMemo(() => {
-    return board.some(
-      (sq) =>
-        sq.index >= 1 &&
-        sq.index < goalIndex &&
-        !puddles.some((pd) => pd.squareIndex === sq.index)
-    );
-  }, [board, goalIndex, puddles]);
+    return board.some((sq) => {
+      const okIdx = isJapanTour
+        ? sq.index !== goalIndex
+        : sq.index >= 1 && sq.index < goalIndex;
+      return okIdx && !puddles.some((pd) => pd.squareIndex === sq.index);
+    });
+  }, [board, goalIndex, puddles, isJapanTour]);
 
   const hasGatherTargets = useMemo(() => {
     if (!currentPlayer) return false;
@@ -2541,6 +2829,16 @@ export default function App() {
 
   const hasPlayersAhead = useMemo(() => {
     if (!currentPlayer) return false;
+    if (isJapanTour) {
+      const halfLoop = Math.floor(board.length / 2);
+      return players.some((p) => {
+        if (p.id === currentPlayer.id || p.finishedRank !== null || p.activeRocket) {
+          return false;
+        }
+        const d = circularForwardDistance(currentPlayer.position, p.position, board.length);
+        return d > 0 && d <= halfLoop;
+      });
+    }
     return players.some(
       (p) =>
         p.id !== currentPlayer.id &&
@@ -2548,7 +2846,7 @@ export default function App() {
         !p.activeRocket &&
         p.position > currentPlayer.position
     );
-  }, [currentPlayer, players]);
+  }, [currentPlayer, players, isJapanTour, board.length]);
 
   const handleUseItem = (itemId: ItemId) => {
     if (turnPhase !== 'IDLE' || !currentPlayer) return;
@@ -2614,13 +2912,22 @@ export default function App() {
       const launchIndex = currentPlayer.position;
       const turnsLeft = 2; // 次のターンは飛行中、その次のターンで着陸
       const boost = 10 + Math.floor(Math.random() * 6); // 10〜15マス
-      const rawTarget = launchIndex + boost;
-      const maxRocketSafe = Math.max(0, goalIndex - 1);
-      // ロケットは絶対にゴールに着陸しない（ゴール以上になる場合は1〜3マス手前へ）
-      const targetIndex =
-        rawTarget >= goalIndex
-          ? Math.max(0, Math.min(maxRocketSafe, goalIndex - (1 + Math.floor(Math.random() * 3))))
-          : rawTarget;
+      let targetIndex: number;
+      if (isJapanTour) {
+        const rawCircular = (launchIndex + boost) % board.length;
+        targetIndex =
+          rawCircular === goalIndex
+            ? ((rawCircular - 1) % board.length + board.length) % board.length
+            : rawCircular;
+      } else {
+        const rawTarget = launchIndex + boost;
+        const maxRocketSafe = Math.max(0, goalIndex - 1);
+        // ロケットは絶対にゴールに着陸しない（ゴール以上になる場合は1〜3マス手前へ）
+        targetIndex =
+          rawTarget >= goalIndex
+            ? Math.max(0, Math.min(maxRocketSafe, goalIndex - (1 + Math.floor(Math.random() * 3))))
+            : rawTarget;
+      }
 
       const updated = players.map((p, i) =>
         i === currentPlayerIndex
@@ -2837,29 +3144,51 @@ export default function App() {
         BALL_VARIANTS[Math.floor(Math.random() * BALL_VARIANTS.length)] ??
         BALL_VARIANTS[0];
       const startIndex = currentPlayer.position;
-      const distance = Math.max(1, goalIndex - startIndex);
-      const durationMs = Math.min(3400, Math.max(1250, distance * 95));
+      const halfLoop = Math.floor(board.length / 2);
       const updated = players.map((p, i) =>
         i === currentPlayerIndex
           ? { ...p, items: consumeOneItem(p.items, 'ball') }
           : p
       );
       const targets: BallHitRecord[] = updated
-        .filter(
-          (p) =>
-            p.id !== currentPlayer.id &&
-            p.finishedRank === null &&
-            !p.activeRocket &&
-            p.position > startIndex
+        .filter((p) => {
+          if (p.id === currentPlayer.id || p.finishedRank !== null || p.activeRocket) {
+            return false;
+          }
+          if (isJapanTour) {
+            const d = circularForwardDistance(startIndex, p.position, board.length);
+            return d > 0 && d <= halfLoop;
+          }
+          return p.position > startIndex;
+        })
+        .sort((a, b) =>
+          isJapanTour
+            ? circularForwardDistance(startIndex, a.position, board.length) -
+              circularForwardDistance(startIndex, b.position, board.length)
+            : a.position - b.position
         )
-        .sort((a, b) => a.position - b.position)
         .map((p) => ({
           playerId: p.id,
           name: p.name,
           fromPos: p.position,
-          toPos: Math.max(0, p.position - 7),
+          toPos: isJapanTour
+            ? ((p.position - 7) % board.length + board.length) % board.length
+            : Math.max(0, p.position - 7),
           blockedByCharm: p.items.includes('charm'),
         }));
+
+      const furthestDist = isJapanTour
+        ? Math.max(
+            6,
+            ...targets.map((t) =>
+              circularForwardDistance(startIndex, t.fromPos, board.length)
+            )
+          )
+        : Math.max(1, goalIndex - startIndex);
+      const ballEndIndex = isJapanTour
+        ? (startIndex + furthestDist) % board.length
+        : goalIndex;
+      const durationMs = Math.min(3400, Math.max(1250, furthestDist * 95));
 
       ballPlayersRef.current = updated;
       ballProcessedIdsRef.current = new Set();
@@ -2874,7 +3203,7 @@ export default function App() {
         ballKind: chosenBall.id,
         shooterId: currentPlayer.id,
         startIndex,
-        goalIndex,
+        goalIndex: ballEndIndex,
         durationMs,
         targets,
         hitPlayerIds: [],
@@ -3281,14 +3610,16 @@ export default function App() {
       let toPos = target.position;
 
       let nextList: PlayerState[];
-      if (target.position > 0 && target.items.includes('charm')) {
+      if ((isJapanTour || target.position > 0) && target.items.includes('charm')) {
         blockedByCharm = true;
         const res = consumeOneCharmCharge(target);
         charmBroke = res.broke;
         nextList = list.map((p, i) => (i === targetIdx ? res.player : p));
         soundFX.charm(settings.soundEnabled);
       } else {
-        toPos = Math.max(0, target.position - 7);
+        toPos = isJapanTour
+          ? ((target.position - 7) % board.length + board.length) % board.length
+          : Math.max(0, target.position - 7);
         nextList = list.map((p, i) =>
           i === targetIdx ? { ...p, position: toPos } : p
         );
@@ -3319,7 +3650,7 @@ export default function App() {
         };
       });
     },
-    [schedule, settings.soundEnabled, triggerShake]
+    [schedule, settings.soundEnabled, triggerShake, isJapanTour, board.length]
   );
 
   const handleBallAnimComplete = useCallback(() => {
@@ -3379,6 +3710,8 @@ export default function App() {
         players={players}
         totalSquares={board.length}
         roundNumber={roundNumber}
+        isJapanTour={isJapanTour}
+        japanRequiredPrefectures={japanRequiredPrefectures}
         onPlayAgain={() => startNewGame(playerConfigs, settings.courseId)}
         onBackToSetup={() => {
           soundFX.tap(settings.soundEnabled);
@@ -3391,12 +3724,20 @@ export default function App() {
 
   /* ===== PLAYING SCREEN (Full-bleed Google Maps style) ===== */
   return (
-    <div className="fixed inset-0 w-full h-[100dvh] overflow-hidden bg-[#F7F0DD]">
+    <div
+      className={`fixed inset-0 w-full h-[100dvh] overflow-hidden ${
+        isJapanTour ? 'bg-[#58B0E6]' : 'bg-[#F7F0DD]'
+      }`}
+    >
       {/* Full-bleed borderless winding map */}
       <GameBoard
         board={board}
         players={players}
         warpTunnels={warpTunnels}
+        isJapanTour={isJapanTour}
+        japanStartIndex={japanStartIndex}
+        japanGoalIndex={japanGoalIndex}
+        japanRequiredPrefectures={japanRequiredPrefectures}
         warpSelection={warpSelection}
         onSelectWarpSquare={handleSelectWarpSquare}
         roadblocks={roadblocks}
@@ -3415,9 +3756,11 @@ export default function App() {
         currentPlayerId={currentPlayer?.id ?? ''}
         highlightedPlayerId={highlightedPlayerId}
         isIntroOverview={isIntroOverview}
-        onSkipIntroOverview={() => {
+        onSkipIntroOverview={(focusActive = true) => {
           setIsIntroOverview(false);
-          setFocusTrigger((n) => n + 1);
+          if (focusActive) {
+            setFocusTrigger((n) => n + 1);
+          }
         }}
         focusTrigger={focusTrigger}
         shakeId={shakeId}
@@ -3637,6 +3980,8 @@ export default function App() {
                 >
                   {p.finishedRank
                     ? 'ゴール'
+                    : isJapanTour
+                    ? `🗾${p.clearedPrefectures?.length ?? 0}/${japanRequiredPrefectures}`
                     : `あと${Math.max(0, goalIndex - p.position)}マス`}
                 </span>
               </button>
@@ -3659,15 +4004,77 @@ export default function App() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold text-[#3E2F21]">
-              {selectedSquareInfo.type === 'start'
-                ? 'スタート'
-                : selectedSquareInfo.type === 'goal'
-                ? 'ゴール'
-                : `${selectedSquareInfo.index}マス · ${selectedSquareInfo.title}`}
+              {selectedSquareInfo.type === 'prefecture' ? (
+                <>
+                  <RubyText
+                    text={withInlineKana(
+                      selectedSquareInfo.prefectureName ?? selectedSquareInfo.title,
+                      selectedSquareInfo.prefectureCode !== undefined
+                        ? JAPAN_PREFECTURE_MAP[selectedSquareInfo.prefectureCode]?.kana
+                        : undefined
+                    )}
+                  />
+                  {selectedSquareInfo.capitalName ? (
+                    <>
+                      {'（'}
+                      <RubyText
+                        text={withInlineKana(
+                          selectedSquareInfo.capitalName,
+                          selectedSquareInfo.prefectureCode !== undefined
+                            ? JAPAN_PREFECTURE_MAP[selectedSquareInfo.prefectureCode]
+                                ?.capitalKana
+                            : undefined
+                        )}
+                      />
+                      {'）'}
+                    </>
+                  ) : null}
+                </>
+              ) : selectedSquareInfo.type === 'start' ? (
+                'スタート'
+              ) : selectedSquareInfo.type === 'goal' ? (
+                'ゴール'
+              ) : isJapanTour ? (
+                <RubyText text={selectedSquareInfo.title} />
+              ) : (
+                `${selectedSquareInfo.index}マス · ${selectedSquareInfo.title}`
+              )}
             </p>
             <p className="mt-0.5 text-[11px] font-bold text-[#6F533B] leading-snug">
-              {selectedSquareInfo.description}
+              {isJapanTour ? (
+                <RubyText text={selectedSquareInfo.description} />
+              ) : (
+                selectedSquareInfo.description
+              )}
             </p>
+            {isJapanTour &&
+              selectedSquareInfo.type === 'prefecture' &&
+              selectedSquareInfo.prefectureCode !== undefined &&
+              currentPlayer && (
+                <p
+                  className={`mt-1 text-[11px] font-extrabold ${
+                    (currentPlayer.clearedPrefectures ?? []).includes(
+                      selectedSquareInfo.prefectureCode
+                    )
+                      ? 'text-emerald-700'
+                      : 'text-amber-700'
+                  }`}
+                >
+                  {(currentPlayer.clearedPrefectures ?? []).includes(
+                    selectedSquareInfo.prefectureCode
+                  )
+                    ? '✓ クリアずみ！'
+                    : 'まだ クリアしてないよ'}
+                  {selectedSquareInfo.index === japanGoalIndex &&
+                  selectedSquareInfo.index === japanStartIndex
+                    ? ' · 🚩スタート＆ゴール'
+                    : selectedSquareInfo.index === japanGoalIndex
+                    ? ' · 🏁ゴール地点'
+                    : selectedSquareInfo.index === japanStartIndex
+                    ? ' · 🚩スタート地点'
+                    : ''}
+                </p>
+              )}
           </div>
           <button
             type="button"
@@ -3984,7 +4391,14 @@ export default function App() {
                     {currentPlayer.name}
                   </p>
                   <p className="font-num text-[10px] sm:text-xs font-bold text-[#5C6154] leading-tight mt-0.5 whitespace-nowrap">
-                    あと {Math.max(0, goalIndex - currentPlayer.position)}マス
+                    {isJapanTour
+                      ? `クリア: ${currentPlayer.clearedPrefectures?.length ?? 0} / ${japanRequiredPrefectures}都道府県`
+                      : `あと ${Math.max(0, goalIndex - currentPlayer.position)}マス`}
+                    {(currentPlayer.nextTurnBonusSteps ?? 0) > 0 && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-800 text-[9px] font-black">
+                        🎁+{currentPlayer.nextTurnBonusSteps}マス
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -4081,6 +4495,14 @@ export default function App() {
           isBonus={cutInState.isBonus}
           rank={cutInState.rank}
           remainingSteps={cutInState.remainingSteps}
+          japanProgress={
+            isJapanTour
+              ? {
+                  cleared: cutInState.player.clearedPrefectures?.length ?? 0,
+                  required: japanRequiredPrefectures,
+                }
+              : undefined
+          }
           onDismiss={dismissCutIn}
         />
       )}
@@ -4102,6 +4524,8 @@ export default function App() {
           isReverse={rollOverlayReverse}
           isStar={rollOverlayStar}
           isMaster={rollOverlayMaster}
+          quizBonusSteps={rollOverlayQuizBonus}
+          isJapanTour={isJapanTour}
         />
       )}
 
@@ -4270,6 +4694,8 @@ export default function App() {
                     <span className="font-num text-xs font-extrabold text-[#3F4636] whitespace-nowrap">
                       {p.finishedRank
                         ? `${p.finishedRank}位!`
+                        : isJapanTour
+                        ? `🗾${p.clearedPrefectures?.length ?? 0}/${japanRequiredPrefectures}`
                         : `あと${Math.max(0, goalIndex - p.position)}マス`}
                     </span>
                   </button>

@@ -21,10 +21,23 @@ import type {
   WarpTunnel,
 } from '../types/game';
 import {
+  JAPAN_PREFECTURE_MAP,
+  circularDistance,
+  circularForwardDistance,
+} from '../data/japanTourData';
+import {
   generateWindingLayout,
   type CourseOrientation,
   type SceneryProp,
 } from '../utils/courseLayout';
+import {
+  JAPAN_COMPASS_POS,
+  JAPAN_ISLAND_SILHOUETTES,
+  JAPAN_SEA_LABELS,
+  OKINAWA_INSET_RECT,
+  RYUKYU_STEPPING_STONES,
+  generateJapanMapLayout,
+} from '../utils/japanMapLayout';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface GameBoardProps {
@@ -49,13 +62,17 @@ interface GameBoardProps {
   currentPlayerId: string;
   highlightedPlayerId: string | null;
   isIntroOverview: boolean;
-  onSkipIntroOverview: () => void;
+  onSkipIntroOverview: (focusActive?: boolean) => void;
   focusTrigger: number;
   shakeId?: number;
   onOpenSettings: () => void;
   onClearHighlight?: () => void;
   onSelectSquare?: (square: BoardSquare) => void;
   onSelectPlayer?: (playerId: string) => void;
+  isJapanTour?: boolean;
+  japanStartIndex?: number;
+  japanGoalIndex?: number;
+  japanRequiredPrefectures?: number;
 }
 
 interface CameraState {
@@ -229,13 +246,60 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   onClearHighlight,
   onSelectSquare,
   onSelectPlayer,
+  isJapanTour = false,
+  japanStartIndex = 0,
+  japanGoalIndex = 0,
+  japanRequiredPrefectures = 30,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ w: 800, h: 520 });
   const [camera, setCamera] = useState<CameraState>({ tx: 0, ty: 0, scale: 0.6 });
   const [animateCamera, setAnimateCamera] = useState(true);
+  const [renderCamera, setRenderCamera] = useState<CameraState>({ tx: 0, ty: 0, scale: 0.6 });
+  const renderCamRef = useRef<CameraState>({ tx: 0, ty: 0, scale: 0.6 });
   const [viewMode, setViewMode] = useState<'focus' | 'overview' | 'free'>('focus');
   const [isShaking, setIsShaking] = useState(false);
+
+  // Sync renderCamera smoothly via rAF so viewport-sized vector SVG and HTML squares stay locked 1:1
+  useEffect(() => {
+    if (!animateCamera) {
+      renderCamRef.current = camera;
+      setRenderCamera(camera);
+      return;
+    }
+    const from = { ...renderCamRef.current };
+    const to = camera;
+    const dist =
+      Math.abs(to.tx - from.tx) +
+      Math.abs(to.ty - from.ty) +
+      Math.abs(to.scale - from.scale) * 400;
+    if (dist < 0.5) {
+      renderCamRef.current = to;
+      setRenderCamera(to);
+      return;
+    }
+    const duration = 560;
+    const start = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const e = 1 - Math.pow(1 - t, 3); // smooth easeOutCubic
+      const cur: CameraState = {
+        tx: from.tx + (to.tx - from.tx) * e,
+        ty: from.ty + (to.ty - from.ty) * e,
+        scale: from.scale + (to.scale - from.scale) * e,
+      };
+      renderCamRef.current = cur;
+      setRenderCamera(cur);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [camera, animateCamera]);
+
+  const activeCam = animateCamera ? renderCamera : camera;
   const ballElRef = useRef<HTMLDivElement>(null);
   const ballShadowRef = useRef<HTMLDivElement>(null);
   const ballTrailPathRef = useRef<SVGPathElement>(null);
@@ -289,10 +353,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const orientation: CourseOrientation =
     viewportSize.h > viewportSize.w ? 'portrait' : 'landscape';
   const isCompactHeight = viewportSize.h < 520;
-  const layout = useMemo(
-    () => generateWindingLayout(board.length, orientation),
-    [board.length, orientation]
+  const japanLayout = useMemo(
+    () => (isJapanTour ? generateJapanMapLayout(board) : null),
+    [isJapanTour, board]
   );
+  const linearLayout = useMemo(
+    () => (isJapanTour ? null : generateWindingLayout(board.length, orientation)),
+    [isJapanTour, board.length, orientation]
+  );
+  const layout = japanLayout ?? linearLayout!;
 
   // Observe container size
   useEffect(() => {
@@ -326,8 +395,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const sy =
       (viewportSize.h - overviewPadding.padTop - overviewPadding.padBottom) /
       layout.height;
-    return Math.max(0.2, Math.min(sx, sy));
+    return Math.max(isJapanTour ? 0.08 : 0.2, Math.min(sx, sy));
   }, [
+    isJapanTour,
     viewportSize.w,
     viewportSize.h,
     overviewPadding,
@@ -336,7 +406,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   ]);
 
   const minScale = useMemo(() => fitScale * 0.85, [fitScale]);
-  const maxScale = 2.25;
+  const maxScale = isJapanTour ? 3.0 : 2.25;
 
   const clampCamera = useCallback(
     (tx: number, ty: number, scale: number): CameraState => {
@@ -388,7 +458,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       const pt = layout.nodes[Math.min(Math.max(0, nodeIdx), layout.nodes.length - 1)];
       if (!pt) return;
       const minDim = Math.min(viewportSize.w, viewportSize.h);
-      const desiredZoom = isCompactHeight
+      const desiredZoom = isJapanTour
+        ? isCompactHeight
+          ? Math.min(maxScale, Math.max(fitScale * 2.5, 0.95))
+          : minDim < 640
+          ? Math.min(maxScale, Math.max(fitScale * 2.8, 1.05))
+          : Math.min(maxScale, Math.max(fitScale * 2.2, 1.02))
+        : isCompactHeight
         ? Math.min(maxScale, Math.max(fitScale * 1.9, 0.72))
         : minDim < 640
         ? Math.min(maxScale, Math.max(fitScale * 2.1, 0.88))
@@ -406,6 +482,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       clampCamera,
       fitScale,
       isCompactHeight,
+      isJapanTour,
       layout.nodes,
       maxScale,
       viewportSize.h,
@@ -503,12 +580,30 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     );
   }, [bombExplosionAnim?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Smooth 60fps course-following flying ball animation along layout.nodes[startIndex..goalIndex]
+  // Smooth 60fps course-following flying ball animation along layout.nodes (supports circular wrap)
   const ballPathData = useMemo(() => {
     if (!ballAnim) return null;
-    const start = Math.max(0, Math.min(layout.nodes.length - 1, ballAnim.startIndex));
-    const end = Math.max(start, Math.min(layout.nodes.length - 1, ballAnim.goalIndex));
-    const pts = layout.nodes.slice(start, end + 1);
+    const total = layout.nodes.length;
+    if (total === 0) return null;
+    const start = ((ballAnim.startIndex % total) + total) % total;
+    const end = ((ballAnim.goalIndex % total) + total) % total;
+    const pts: typeof layout.nodes = [];
+    const nodeIndices: number[] = [];
+    if (isJapanTour) {
+      const steps = circularForwardDistance(start, end, total);
+      for (let s = 0; s <= steps; s++) {
+        const idx = (start + s) % total;
+        pts.push(layout.nodes[idx]);
+        nodeIndices.push(idx);
+      }
+    } else {
+      const clampedStart = Math.max(0, Math.min(total - 1, ballAnim.startIndex));
+      const clampedEnd = Math.max(clampedStart, Math.min(total - 1, ballAnim.goalIndex));
+      for (let idx = clampedStart; idx <= clampedEnd; idx++) {
+        pts.push(layout.nodes[idx]);
+        nodeIndices.push(idx);
+      }
+    }
     if (pts.length === 0) return null;
     const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
     const cumLens: number[] = [0];
@@ -517,8 +612,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
       cumLens.push(totalLen);
     }
-    return { start, end, pts, d, cumLens, totalLen };
-  }, [ballAnim?.id, layout.nodes]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { start, end, pts, nodeIndices, d, cumLens, totalLen };
+  }, [ballAnim?.id, layout.nodes, isJapanTour]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ballAnim || !ballPathData || ballPathData.pts.length === 0) return;
@@ -569,7 +664,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
       // Trigger hit callbacks right when the ball crosses each ahead player's square
       for (const target of ballAnim.targets) {
-        if (!hitSent.has(target.playerId) && floatIdx >= target.fromPos - 0.15) {
+        if (hitSent.has(target.playerId)) continue;
+        if (isJapanTour) {
+          const stepPos = circularForwardDistance(start, target.fromPos, layout.nodes.length);
+          const curSteps = floatIdx - start;
+          if (curSteps >= stepPos - 0.15) {
+            hitSent.add(target.playerId);
+            onBallHitTargetRef.current?.(target.playerId);
+          }
+        } else if (floatIdx >= target.fromPos - 0.15) {
           hitSent.add(target.playerId);
           onBallHitTargetRef.current?.(target.playerId);
         }
@@ -750,6 +853,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     );
   };
 
+  // Jump camera smoothly straight to the Goal square (Japan Tour)
+  const handleJumpToGoal = useCallback(() => {
+    if (isIntroOverview) {
+      onSkipIntroOverview(false);
+    }
+    onClearHighlight?.();
+    setViewMode('free');
+    focusOnNodeIndex(japanGoalIndex, true);
+  }, [isIntroOverview, onSkipIntroOverview, onClearHighlight, focusOnNodeIndex, japanGoalIndex]);
+
   // Single smart toggle button: Overview <-> Return to Active Square
   const handleToggleViewMode = () => {
     if (isIntroOverview) {
@@ -786,10 +899,20 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const currentPlayerObj = players.find((p) => p.id === currentPlayerId) ?? null;
   const currentPlayerPos = currentPlayerObj?.position;
   const currentPlayerColor = currentPlayerObj ? getColorById(currentPlayerObj.colorId).hex : '#F59E0B';
-  const goalIndex = Math.max(0, board.length - 1);
-  const nearGoalTension = players.some(
-    (p) => p.finishedRank === null && p.position >= goalIndex - 4 && p.position < goalIndex
-  );
+  const activeClearedSet = useMemo(() => {
+    return new Set<number>(currentPlayerObj?.clearedPrefectures ?? []);
+  }, [currentPlayerObj?.clearedPrefectures]);
+  const goalIndex = isJapanTour ? japanGoalIndex : Math.max(0, board.length - 1);
+  const nearGoalTension = players.some((p) => {
+    if (p.finishedRank !== null) return false;
+    if (isJapanTour) {
+      const eligible = (p.clearedPrefectures?.length ?? 0) >= japanRequiredPrefectures;
+      if (!eligible) return false;
+      const d = circularForwardDistance(p.position, goalIndex, board.length);
+      return d > 0 && d <= 4;
+    }
+    return p.position >= goalIndex - 4 && p.position < goalIndex;
+  });
 
   const warpEntranceMap = useMemo(() => {
     const map = new Map<number, WarpTunnel>();
@@ -826,32 +949,50 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const set = new Set<number>();
     if (roadblockSelection.step === 'select') {
       board.forEach((sq) => {
-        if (sq.index >= 1 && sq.index < goalIndex && !roadblockMap.has(sq.index)) {
+        const isAllowed = isJapanTour
+          ? sq.index !== japanGoalIndex && !roadblockMap.has(sq.index)
+          : sq.index >= 1 && sq.index < goalIndex && !roadblockMap.has(sq.index);
+        if (isAllowed) {
           set.add(sq.index);
         }
       });
     }
     return set;
-  }, [roadblockSelection, board, goalIndex, roadblockMap]);
+  }, [roadblockSelection, board, goalIndex, roadblockMap, isJapanTour, japanGoalIndex]);
 
   const puddleCandidateSet = useMemo(() => {
     if (!puddleSelection) return null;
     const set = new Set<number>();
     if (puddleSelection.step === 'select') {
       board.forEach((sq) => {
-        if (sq.index >= 1 && sq.index < goalIndex && !puddleMap.has(sq.index)) {
+        const isAllowed = isJapanTour
+          ? sq.index !== japanGoalIndex && !puddleMap.has(sq.index)
+          : sq.index >= 1 && sq.index < goalIndex && !puddleMap.has(sq.index);
+        if (isAllowed) {
           set.add(sq.index);
         }
       });
     }
     return set;
-  }, [puddleSelection, board, goalIndex, puddleMap]);
+  }, [puddleSelection, board, goalIndex, puddleMap, isJapanTour, japanGoalIndex]);
 
   const warpCandidateSet = useMemo(() => {
     if (!warpSelection) return null;
     const creator = players.find((p) => p.id === warpSelection.playerId);
     const set = new Set<number>();
     if (!creator) return set;
+
+    if (isJapanTour) {
+      board.forEach((sq) => {
+        if (sq.index === japanGoalIndex) return;
+        if (warpSelection.step === 'entrance') {
+          set.add(sq.index);
+        } else if (warpSelection.step === 'exit' && sq.index !== warpSelection.entranceIndex) {
+          set.add(sq.index);
+        }
+      });
+      return set;
+    }
 
     if (warpSelection.step === 'entrance') {
       const minEntranceIndex = Math.ceil(goalIndex / 2);
@@ -872,7 +1013,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       });
     }
     return set;
-  }, [warpSelection, players, board, goalIndex]);
+  }, [warpSelection, players, board, goalIndex, isJapanTour, japanGoalIndex]);
 
   const buildArcGeometry = useCallback(
     (fromIndex: number, toIndex: number) => {
@@ -951,76 +1092,317 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       onPointerCancel={handlePointerUp}
       onWheel={handleWheel}
       data-map-viewport="true"
-      className="relative w-full h-full overflow-hidden bg-[#F7F0DD] touch-none cursor-grab active:cursor-grabbing select-none"
+      className={`relative w-full h-full overflow-hidden touch-none cursor-grab active:cursor-grabbing select-none ${
+        isJapanTour ? 'bg-[#60B4E8]' : 'bg-[#F7F0DD]'
+      }`}
       style={{
-        backgroundImage:
-          'radial-gradient(circle at 50% 45%, #FFFDF5 0%, #F7F0DD 68%, #EDE2C6 100%)',
+        backgroundImage: isJapanTour
+          ? 'radial-gradient(circle at 52% 42%, #8AD2F7 0%, #58B0E6 56%, #2F86C4 100%)'
+          : 'radial-gradient(circle at 50% 45%, #FFFDF5 0%, #F7F0DD 68%, #EDE2C6 100%)',
       }}
     >
       {/* Shake wrapper for dramatic bounce/back/swap/high-roll moments */}
       <div
         className={`relative w-full h-full ${isShaking ? 'animate-board-shake' : ''}`}
       >
-      {/* Transformed Map World */}
+        {/* Background SVG rendered at STRICT VIEWPORT SIZE with camera-synced viewBox
+            so mobile GPUs (Android Chrome / iOS Safari) never clip or drop tiles at any zoom level! */}
+        {(() => {
+          const safeScale = Math.max(0.05, activeCam.scale);
+          const vbX = -activeCam.tx / safeScale;
+          const vbY = -activeCam.ty / safeScale;
+          const vbW = Math.max(1, viewportSize.w / safeScale);
+          const vbH = Math.max(1, viewportSize.h / safeScale);
+          return (
+            <svg
+              width={viewportSize.w}
+              height={viewportSize.h}
+              viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+              preserveAspectRatio="none"
+              className="absolute inset-0 pointer-events-none"
+              style={{ zIndex: 1 }}
+              aria-hidden="true"
+            >
+              {isJapanTour && japanLayout ? (
+                <>
+                  <defs>
+                    <linearGradient id="jp-land-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#D9F0B8" />
+                      <stop offset="55%" stopColor="#B8E08E" />
+                      <stop offset="100%" stopColor="#94CC6E" />
+                    </linearGradient>
+                    <pattern id="jp-wave-pat" width="180" height="90" patternUnits="userSpaceOnUse">
+                      <path
+                        d="M 0 45 Q 22.5 30, 45 45 T 90 45 T 135 45 T 180 45"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth="3.5"
+                        strokeOpacity="0.16"
+                        strokeLinecap="round"
+                      />
+                    </pattern>
+                  </defs>
+
+                  {/* Seamless full-viewport wave ripples (no rectangular box edge!) */}
+                  <rect x={vbX} y={vbY} width={vbW} height={vbH} fill="url(#jp-wave-pat)" />
+
+                  {/* Decorative sea labels */}
+                  {JAPAN_SEA_LABELS.map((lbl) => (
+                <text
+                  key={lbl.text}
+                  x={lbl.x}
+                  y={lbl.y}
+                  fill="#FFFFFF"
+                  fillOpacity="0.48"
+                  fontSize={lbl.size}
+                  fontWeight="900"
+                  letterSpacing="16"
+                >
+                  {lbl.text}
+                </text>
+              ))}
+
+              {/* Friendly Compass Rose */}
+              <g transform={`translate(${JAPAN_COMPASS_POS.x}, ${JAPAN_COMPASS_POS.y}) scale(1.6)`} opacity="0.72">
+                <circle cx="0" cy="0" r="64" fill="#FFFFFF" fillOpacity="0.22" stroke="#FFFFFF" strokeWidth="3" />
+                <polygon points="0,-52 12,-8 0,0 -12,-8" fill="#EF4444" />
+                <polygon points="0,52 12,8 0,0 -12,8" fill="#FFFFFF" />
+                <polygon points="-52,0 -8,-12 0,0 -8,12" fill="#FFFFFF" />
+                <polygon points="52,0 8,-12 0,0 8,12" fill="#FFFFFF" />
+                <text x="0" y="-74" textAnchor="middle" fill="#FFFFFF" fontSize="26" fontWeight="900">N</text>
+              </g>
+
+              {/* Okinawa Inset Frame */}
+              <g>
+                <rect
+                  x={OKINAWA_INSET_RECT.x}
+                  y={OKINAWA_INSET_RECT.y}
+                  width={OKINAWA_INSET_RECT.width}
+                  height={OKINAWA_INSET_RECT.height}
+                  rx="42"
+                  fill="#3BA0DD"
+                  fillOpacity="0.5"
+                  stroke="#FFFFFF"
+                  strokeWidth="8"
+                  strokeDasharray="22 16"
+                />
+                <text
+                  x={OKINAWA_INSET_RECT.x + 36}
+                  y={OKINAWA_INSET_RECT.y + 68}
+                  fill="#FFFFFF"
+                  fontSize="40"
+                  fontWeight="900"
+                >
+                  🌺 おきなわ
+                </text>
+                <text
+                  x={OKINAWA_INSET_RECT.x + 42}
+                  y={OKINAWA_INSET_RECT.y + 112}
+                  fill="#E0F2FE"
+                  fontSize="24"
+                  fontWeight="800"
+                >
+                  （なんせいしょとう）
+                </text>
+              </g>
+
+              {/* Stepping-stone islands between Kagoshima and Okinawa (SW direction) */}
+              {RYUKYU_STEPPING_STONES.map((st, idx) => (
+                <g key={`ryukyu-${idx}`} transform={`translate(${st.cx}, ${st.cy}) rotate(${st.rot})`}>
+                  <ellipse cx="4" cy="6" rx={st.rx} ry={st.ry} fill="#14588A" fillOpacity="0.26" />
+                  <ellipse
+                    cx="0"
+                    cy="0"
+                    rx={st.rx}
+                    ry={st.ry}
+                    fill="url(#jp-land-grad)"
+                    stroke="#5A8F3D"
+                    strokeWidth="5"
+                  />
+                </g>
+              ))}
+
+              {/* Island silhouettes with soft ocean drop shadow */}
+              {JAPAN_ISLAND_SILHOUETTES.map((island) => (
+                <g key={island.id}>
+                  <path
+                    d={island.d}
+                    transform="translate(12, 18)"
+                    fill="#14588A"
+                    fillOpacity="0.28"
+                  />
+                  <path
+                    d={island.d}
+                    fill="url(#jp-land-grad)"
+                    stroke="#5A8F3D"
+                    strokeWidth="9"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d={island.d}
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="4"
+                    strokeOpacity="0.45"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              ))}
+
+              {/* Route segments: solid land road + dashed sea/ferry routes */}
+              {japanLayout.segments.map((seg, sIdx) => (
+                <g key={`jp-seg-${sIdx}`}>
+                  {seg.isFerry ? (
+                    <>
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke="#0369A1"
+                        strokeWidth="16"
+                        strokeDasharray="24 18"
+                        strokeLinecap="round"
+                        opacity="0.4"
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth="10"
+                        strokeDasharray="24 18"
+                        strokeLinecap="round"
+                        opacity="0.95"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke="#5C442E"
+                        strokeWidth="22"
+                        strokeLinecap="round"
+                        opacity="0.25"
+                        transform="translate(0, 5)"
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke="#8B6846"
+                        strokeWidth="18"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={seg.d}
+                        fill="none"
+                        stroke="#FEF3C7"
+                        strokeWidth="4.5"
+                        strokeDasharray="12 14"
+                        strokeLinecap="round"
+                        opacity="0.88"
+                      />
+                    </>
+                  )}
+                </g>
+              ))}
+
+              {/* Start=Goal Red Ripple Beacon (behind prefecture name labels so text stays crisp!) */}
+              {(() => {
+                const goalPt = layout.nodes[japanGoalIndex];
+                if (!goalPt) return null;
+                return (
+                  <g transform={`translate(${goalPt.x}, ${goalPt.y})`}>
+                    <circle r="118" fill="#EF4444" fillOpacity="0.18" />
+                    <circle r="86" fill="#EF4444" fillOpacity="0.26" />
+                    <circle
+                      r="78"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth="10"
+                      opacity="0.88"
+                    />
+                    <circle
+                      r="78"
+                      fill="none"
+                      stroke="#DC2626"
+                      strokeWidth="6"
+                    />
+                    <circle
+                      r="82"
+                      fill="none"
+                      stroke="#EF4444"
+                      strokeWidth="10"
+                      className="animate-sg-ring"
+                    />
+                    <circle
+                      r="82"
+                      fill="none"
+                      stroke="#FCA5A5"
+                      strokeWidth="6"
+                      className="animate-sg-ring"
+                      style={{ animationDelay: '0.9s' }}
+                    />
+                  </g>
+                );
+              })()}
+
+              {/* Prefecture name labels moved to foreground SVG overlay (zIndex 18) so never hidden behind squares */}
+            </>
+          ) : (
+            <>
+              {/* Scenery trees / flowers / bushes safely outside path */}
+              {layout.scenery.map((s) => (
+                <g key={s.id}>{renderScenery(s)}</g>
+              ))}
+
+              {/* Road shadow underside */}
+              <path
+                d={layout.roadPathD}
+                fill="none"
+                stroke="#5C442E"
+                strokeWidth="44"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                transform="translate(0, 6)"
+                opacity="0.28"
+              />
+
+              {/* Main winding brown dirt path (matching attached storybook map!) */}
+              <path
+                d={layout.roadPathD}
+                fill="none"
+                stroke="#7B5E44"
+                strokeWidth="42"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {/* Subtle cream dashed center line showing travel flow */}
+              <path
+                d={layout.centerLineD}
+                fill="none"
+                stroke="#E9DEC6"
+                strokeWidth="4"
+                strokeDasharray="10 14"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.72"
+              />
+            </>
+          )}
+            </svg>
+          );
+        })()}
+
+      {/* Transformed Map World (HTML squares & tokens only; no huge GPU backing layer) */}
       <div
         className="absolute top-0 left-0 origin-top-left"
         style={{
           width: layout.width,
           height: layout.height,
-          transform: `translate3d(${camera.tx}px, ${camera.ty}px, 0) scale(${camera.scale})`,
-          transition: animateCamera
-            ? 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)'
-            : 'none',
-          willChange: 'transform',
+          transform: `translate(${activeCam.tx}px, ${activeCam.ty}px) scale(${activeCam.scale})`,
+          zIndex: 10,
         }}
       >
-        {/* Seamless Winding Ribbon Road & Scenery SVG */}
-        <svg
-          width={layout.width}
-          height={layout.height}
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="absolute inset-0 pointer-events-none"
-          aria-hidden="true"
-        >
-          {/* Scenery trees / flowers / bushes safely outside path */}
-          {layout.scenery.map((s) => (
-            <g key={s.id}>{renderScenery(s)}</g>
-          ))}
-
-          {/* Road shadow underside */}
-          <path
-            d={layout.roadPathD}
-            fill="none"
-            stroke="#5C442E"
-            strokeWidth="44"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            transform="translate(0, 6)"
-            opacity="0.28"
-          />
-
-          {/* Main winding brown dirt path (matching attached storybook map!) */}
-          <path
-            d={layout.roadPathD}
-            fill="none"
-            stroke="#7B5E44"
-            strokeWidth="42"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-
-          {/* Subtle cream dashed center line showing travel flow */}
-          <path
-            d={layout.centerLineD}
-            fill="none"
-            stroke="#E9DEC6"
-            strokeWidth="4"
-            strokeDasharray="10 14"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity="0.72"
-          />
-        </svg>
 
         {/* Squares placed dynamically along the winding path */}
         {board.map((sq, idx) => {
@@ -1032,13 +1414,22 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           const isHighlightedSquare =
             highlightedPlayerId !== null &&
             occupants.some((p) => p.id === highlightedPlayerId);
-          const isStart = sq.type === 'start';
-          const isGoal = sq.type === 'goal';
+          const isStart = isJapanTour ? sq.index === japanStartIndex : sq.type === 'start';
+          const isGoal = isJapanTour ? sq.index === japanGoalIndex : sq.type === 'goal';
+          const isPrefecture = sq.type === 'prefecture';
+          const isPrefCleared =
+            isPrefecture &&
+            sq.prefectureCode !== undefined &&
+            activeClearedSet.has(sq.prefectureCode);
+          const isGoalEligibleForActive =
+            !isJapanTour || activeClearedSet.size >= japanRequiredPrefectures;
           const isNormal = sq.type === 'normal';
           const isMasterDiceSq = sq.type === 'master_dice';
           const isBombBlastSquare =
             bombExplosionAnim !== null &&
-            Math.abs(sq.index - bombExplosionAnim.centerIndex) <= 3;
+            (isJapanTour
+              ? circularDistance(sq.index, bombExplosionAnim.centerIndex, board.length) <= 3
+              : Math.abs(sq.index - bombExplosionAnim.centerIndex) <= 3);
           const isBombCenterSquare =
             bombExplosionAnim !== null && sq.index === bombExplosionAnim.centerIndex;
           const warpEntrance = warpEntranceMap.get(sq.index) ?? null;
@@ -1069,8 +1460,36 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           const isEntranceStep = warpSelection?.step === 'entrance';
           const isExitStep = warpSelection?.step === 'exit';
 
-          const nodeW = isGoal ? 132 : isStart ? 124 : isNormal ? 78 : 96;
-          const nodeH = isGoal ? 104 : isStart ? 94 : isNormal ? 78 : 88;
+          const nodeW = isJapanTour
+            ? isPrefecture
+              ? isGoal || isStart
+                ? 66
+                : 54
+              : isNormal
+              ? 30
+              : 42
+            : isGoal
+            ? 132
+            : isStart
+            ? 124
+            : isNormal
+            ? 78
+            : 96;
+          const nodeH = isJapanTour
+            ? isPrefecture
+              ? isGoal || isStart
+                ? 66
+                : 54
+              : isNormal
+              ? 30
+              : 42
+            : isGoal
+            ? 104
+            : isStart
+            ? 94
+            : isNormal
+            ? 78
+            : 88;
           const tokenCount = occupants.length;
           const tokenSize =
             tokenCount >= 6
@@ -1132,7 +1551,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute left-1/2 top-1/2 rounded-full border-4 ${
-                    nearGoalTension
+                    isJapanTour
+                      ? nearGoalTension
+                        ? 'w-[96px] h-[96px] border-red-600 animate-goal-beacon-hot'
+                        : 'w-[86px] h-[86px] border-red-500 animate-goal-beacon'
+                      : nearGoalTension
                       ? 'w-[172px] h-[142px] border-rose-500 animate-goal-beacon-hot'
                       : 'w-[156px] h-[126px] border-amber-400 animate-goal-beacon'
                   }`}
@@ -1174,7 +1597,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   onSelectSquare?.(sq);
                 }}
                 className={`relative w-full h-full flex flex-col items-center justify-center transition-transform cursor-pointer focus-visible:outline-none ${
-                  isNormal ? 'rounded-full' : isGoal ? 'rounded-[40%]' : 'rounded-2xl'
+                  isNormal || (isJapanTour && isPrefecture)
+                    ? 'rounded-full'
+                    : isGoal
+                    ? 'rounded-[40%]'
+                    : 'rounded-2xl'
                 } ${isMasterDiceSq && !isBombBlastSquare ? 'square-master-dice' : ''} ${
                   isBombCenterSquare
                     ? 'animate-bomb-danger scale-115'
@@ -1215,6 +1642,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     ? '#FFFBEB'
                     : isPdCandidate || isChosenPd
                     ? '#E0F2FE'
+                    : isJapanTour && isPrefecture
+                    ? isGoal
+                      ? isGoalEligibleForActive
+                        ? '#FEE2E2'
+                        : '#FEF3C7'
+                      : isStart
+                      ? '#E0F2FE'
+                      : isPrefCleared
+                      ? '#DCFCE7'
+                      : '#FFFDF5'
                     : isNormal
                     ? '#FFFFFF'
                     : isMasterDiceSq
@@ -1225,7 +1662,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       ? 5
                       : roadblock || puddle
                       ? 4.5
-                      : isGoal || isStart || isMasterDiceSq
+                      : isJapanTour && isNormal
+                      ? 2.5
+                      : isGoal || isStart || isMasterDiceSq || isPrefecture
                       ? 4
                       : 3.5
                   }px solid ${
@@ -1247,8 +1686,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       ? '#EA580C'
                       : warpEntrance
                       ? warpEntrance.colorHex
+                      : isJapanTour && isPrefecture
+                      ? isGoal
+                        ? '#DC2626'
+                        : isStart
+                        ? '#0284C7'
+                        : isPrefCleared
+                        ? '#16A34A'
+                        : '#D97706'
                       : isNormal
-                      ? '#7B5E44'
+                      ? sq.isFerry
+                        ? '#0284C7'
+                        : '#7B5E44'
                       : isGoal
                       ? '#B91C1C'
                       : vis.border
@@ -1256,7 +1705,25 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   boxShadow:
                     isBombBlastSquare || isWarpCandidate || isChosenEntrance || isChosenExit || isRbCandidate || isChosenRb || isPdCandidate || isChosenPd
                       ? undefined
-                      : `0 5px 0 ${puddle ? '#0369A1' : roadblock ? '#9A3412' : isNormal ? '#604832' : vis.lip}`,
+                      : isJapanTour && isNormal
+                      ? '0 2px 0 rgba(0,0,0,0.22)'
+                      : `0 5px 0 ${
+                          puddle
+                            ? '#0369A1'
+                            : roadblock
+                            ? '#9A3412'
+                            : isJapanTour && isPrefecture
+                            ? isGoal
+                              ? '#991B1B'
+                              : isStart
+                              ? '#0369A1'
+                              : isPrefCleared
+                              ? '#15803D'
+                              : '#92400E'
+                            : isNormal
+                            ? '#604832'
+                            : vis.lip
+                        }`,
                 }}
               >
                 {/* Bomb blast zone badge on squares within ±3 */}
@@ -1338,8 +1805,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     🌀
                   </span>
                 )}
-                {/* Node number badge */}
-                {!isStart && !isGoal && (
+                {/* Node number badge (hidden on small Japan Tour nodes to stay clean) */}
+                {!isStart && !isGoal && !isJapanTour && (
                   <span
                     className="absolute -top-2.5 -left-1.5 font-num text-[12px] font-extrabold px-1.5 py-0.5 rounded-full bg-white border-2 leading-none shadow-sm"
                     style={{
@@ -1351,10 +1818,24 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   </span>
                 )}
 
+                {/* Cleared check badge on Japan Tour prefecture */}
+                {isJapanTour && isPrefecture && isPrefCleared && (
+                  <span
+                    className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black border-2 border-white shadow-sm flex items-center justify-center leading-none z-20"
+                    title="クリア済み！"
+                  >
+                    ✓
+                  </span>
+                )}
+
+                {/* Start / Goal ribbon badges replaced by counter-scaled landmark pins on Japan Tour */}
+
                 {/* Event delta badge */}
                 {sq.delta !== undefined && sq.delta !== 0 && (
                   <span
-                    className="absolute -top-2.5 -right-2 font-num text-[12px] font-extrabold px-1.5 py-0.5 rounded-full bg-white border-2 leading-none shadow-sm"
+                    className={`absolute -top-2.5 -right-2 font-num font-extrabold px-1.5 py-0.5 rounded-full bg-white border-2 leading-none shadow-sm ${
+                      isJapanTour ? 'text-[9px]' : 'text-[12px]'
+                    }`}
                     style={{
                       borderColor: sq.delta > 0 ? '#15803D' : '#C2410C',
                       color: sq.delta > 0 ? '#15803D' : '#C2410C',
@@ -1365,7 +1846,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 )}
 
                 {/* Content inside node */}
-                {isStart ? (
+                {isJapanTour && isPrefecture ? (
+                  <span className="sr-only">{sq.title}</span>
+                ) : isStart ? (
                   <>
                     <span className="text-2xl leading-none" aria-hidden="true">
                       🚩
@@ -1387,20 +1870,22 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     </span>
                   </>
                 ) : isNormal ? (
-                  <span className="text-lg opacity-55 leading-none" aria-hidden="true">
+                  <span className={`${isJapanTour ? 'text-[11px]' : 'text-lg'} opacity-70 leading-none`} aria-hidden="true">
                     {sq.emoji === '・' ? '' : sq.emoji}
                   </span>
                 ) : (
                   <>
-                    <span className="text-2xl leading-none" aria-hidden="true">
+                    <span className={`${isJapanTour ? 'text-lg' : 'text-2xl'} leading-none`} aria-hidden="true">
                       {sq.emoji}
                     </span>
-                    <span
-                      className="mt-0.5 text-[11px] font-extrabold leading-tight whitespace-nowrap"
-                      style={{ color: vis.text }}
-                    >
-                      {vis.shortLabel}
-                    </span>
+                    {!isJapanTour && (
+                      <span
+                        className="mt-0.5 text-[11px] font-extrabold leading-tight whitespace-nowrap"
+                        style={{ color: vis.text }}
+                      >
+                        {vis.shortLabel}
+                      </span>
+                    )}
                   </>
                 )}
               </button>
@@ -1694,10 +2179,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         {/* Dynamic 3-Square Bomb Explosion Overlay */}
         {bombExplosionAnim && layout.nodes[bombExplosionAnim.centerIndex] && (() => {
           const centerPt = layout.nodes[bombExplosionAnim.centerIndex];
-          const blastStart = Math.max(0, bombExplosionAnim.centerIndex - 3);
-          const blastEnd = Math.min(board.length - 1, bombExplosionAnim.centerIndex + 3);
-          const blastPathPoints = layout.nodes
-            .slice(blastStart, blastEnd + 1)
+          const blastPts: typeof layout.nodes = [];
+          if (isJapanTour) {
+            for (let offset = -3; offset <= 3; offset++) {
+              const idx = ((bombExplosionAnim.centerIndex + offset) % board.length + board.length) % board.length;
+              blastPts.push(layout.nodes[idx]);
+            }
+          } else {
+            const blastStart = Math.max(0, bombExplosionAnim.centerIndex - 3);
+            const blastEnd = Math.min(board.length - 1, bombExplosionAnim.centerIndex + 3);
+            blastPts.push(...layout.nodes.slice(blastStart, blastEnd + 1));
+          }
+          const blastPathPoints = blastPts
             .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
             .join(' ');
           const smokeClouds = [
@@ -2092,7 +2585,178 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             )}
           </svg>
         )}
+
       </div>
+
+        {/* Foreground Prefecture Name Labels Overlay (viewport-sized SVG, always above squares & beacons!) */}
+        {isJapanTour && japanLayout && (() => {
+          const safeScale = Math.max(0.05, activeCam.scale);
+          const vbX = -activeCam.tx / safeScale;
+          const vbY = -activeCam.ty / safeScale;
+          const vbW = Math.max(1, viewportSize.w / safeScale);
+          const vbH = Math.max(1, viewportSize.h / safeScale);
+          return (
+            <svg
+              width={viewportSize.w}
+              height={viewportSize.h}
+              viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+              preserveAspectRatio="none"
+              className="absolute inset-0 pointer-events-none"
+              style={{ zIndex: 18 }}
+              aria-hidden="true"
+            >
+              {board.map((sq, idx) => {
+                if (sq.type !== 'prefecture') return null;
+                const pt = layout.nodes[idx];
+                if (!pt) return null;
+                const code = sq.prefectureCode ?? 0;
+                const isCleared = activeClearedSet.has(code);
+                const isGoalSq = idx === japanGoalIndex;
+                const prefMeta = JAPAN_PREFECTURE_MAP[code];
+                const shortKana = prefMeta
+                  ? prefMeta.code === 1
+                    ? prefMeta.kana
+                    : prefMeta.kana.replace(/(けん|ふ|と)$/, '')
+                  : '';
+                return (
+                  <g key={`pref-lbl-${sq.index}`}>
+                    {shortKana && (
+                      <text
+                        x={pt.x}
+                        y={pt.y - 19}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="12"
+                        fontWeight="800"
+                        fill={isGoalSq ? '#991B1B' : isCleared ? '#047857' : '#475569'}
+                        stroke="#FFFFFF"
+                        strokeWidth="5"
+                        paintOrder="stroke"
+                        strokeLinejoin="round"
+                      >
+                        {shortKana}
+                      </text>
+                    )}
+                    <text
+                      x={pt.x}
+                      y={pt.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize="21"
+                      fontWeight="900"
+                      fill={isGoalSq ? '#991B1B' : isCleared ? '#065F46' : '#1E293B'}
+                      stroke="#FFFFFF"
+                      strokeWidth="7"
+                      paintOrder="stroke"
+                      strokeLinejoin="round"
+                    >
+                      {sq.title}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          );
+        })()}
+
+        {/* Crisp native 1x Screen-Space Start & Goal Landmark Pins (linear course zoomed-out only; hidden on Japan Tour per user request) */}
+        {(() => {
+          if (isJapanTour || activeCam.scale >= 0.68) return null;
+
+          const startNodeIdx = 0;
+          const goalNodeIdx = Math.max(0, board.length - 1);
+          const startPt = layout.nodes[startNodeIdx];
+          const goalPt = layout.nodes[goalNodeIdx];
+          const startSq = board[startNodeIdx];
+          const goalSq = board[goalNodeIdx];
+          const activeGoalEligible = true;
+          const remainPref = 0;
+
+          const anchorOffsetY = 52 * activeCam.scale;
+          const startX = startPt ? activeCam.tx + startPt.x * activeCam.scale : 0;
+          const startY = startPt ? activeCam.ty + startPt.y * activeCam.scale - anchorOffsetY : 0;
+          const goalX = goalPt ? activeCam.tx + goalPt.x * activeCam.scale : 0;
+          const goalY = goalPt ? activeCam.ty + goalPt.y * activeCam.scale - anchorOffsetY : 0;
+
+          return (
+            <div className="pointer-events-none absolute inset-0" style={{ zIndex: 25 }}>
+              {startPt && startSq && (
+                <button
+                  type="button"
+                  data-map-control="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectSquare?.(startSq);
+                  }}
+                  style={{
+                    left: startX,
+                    top: startY,
+                    transform: 'translate(-50%, -100%)',
+                  }}
+                  className="pointer-events-auto absolute flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
+                  aria-label="スタート地点"
+                >
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#0EA5E9] to-[#0284C7] text-white border-2 border-white shadow-[0_4px_12px_rgba(2,132,199,0.55)] whitespace-nowrap">
+                    <span className="text-sm leading-none" aria-hidden="true">
+                      🚩
+                    </span>
+                    <span className="text-xs font-black tracking-wide leading-none">
+                      スタート
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="w-0 h-0 -mt-[1px] border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-t-[9px] border-t-white"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="w-0 h-0 -mt-[11px] border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] border-t-[#0284C7]"
+                  />
+                </button>
+              )}
+
+              {goalPt && goalSq && (
+                <button
+                  type="button"
+                  data-map-control="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectSquare?.(goalSq);
+                  }}
+                  style={{
+                    left: goalX,
+                    top: goalY,
+                    transform: 'translate(-50%, -100%)',
+                  }}
+                  className="pointer-events-auto absolute flex flex-col items-center cursor-pointer active:scale-95 transition-transform"
+                  aria-label="ゴール地点"
+                >
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-b from-[#F43F5E] to-[#DC2626] text-white border-2 border-[#FDE047] shadow-[0_4px_14px_rgba(220,38,38,0.6)] whitespace-nowrap">
+                    <span className="text-sm leading-none" aria-hidden="true">
+                      🏁
+                    </span>
+                    <span className="text-xs font-black tracking-wide leading-none">
+                      {activeGoalEligible ? 'ゴール！' : 'ゴール'}
+                    </span>
+                    {isJapanTour && !activeGoalEligible && (
+                      <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/95 text-[#B91C1C] text-[10px] font-black leading-none">
+                        あと{remainPref}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="w-0 h-0 -mt-[1px] border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-t-[9px] border-t-[#FDE047]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="w-0 h-0 -mt-[11px] border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] border-t-[#DC2626]"
+                  />
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Top-Right Standalone Settings Button */}
@@ -2114,6 +2778,43 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           <Settings className="w-5 h-5" />
         </button>
       </div>
+
+      {/* Japan Tour Jump-to-Goal Button (replaces region quick-zoom bar at bottom-left) */}
+      {isJapanTour && (() => {
+        const goalSq = board[japanGoalIndex];
+        const goalRemaining = Math.max(0, japanRequiredPrefectures - activeClearedSet.size);
+        return (
+          <div
+            className="absolute z-30"
+            style={{
+              left: 'max(0.75rem, env(safe-area-inset-left))',
+              bottom:
+                viewportSize.w < 640
+                  ? 'calc(max(0.75rem, env(safe-area-inset-bottom)) + 86px)'
+                  : 'max(0.75rem, env(safe-area-inset-bottom))',
+            }}
+          >
+            <button
+              type="button"
+              data-map-control="true"
+              onClick={handleJumpToGoal}
+              title={goalSq ? `ゴール地点（${goalSq.title}）へ移動` : 'ゴール地点へ移動'}
+              aria-label="ゴールにジャンプ"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2.5 sm:py-3 rounded-full bg-gradient-to-b from-[#F43F5E] to-[#DC2626] hover:from-[#FB7185] hover:to-[#E11D48] text-white border-2 border-[#FDE047] shadow-[0_3px_12px_rgba(220,38,38,0.42)] text-[11px] sm:text-sm font-extrabold whitespace-nowrap transition-all active:scale-95"
+            >
+              <span className="text-sm sm:text-base leading-none" aria-hidden="true">
+                🏁
+              </span>
+              <span>ゴールにジャンプ</span>
+              {goalRemaining > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white/95 text-[#B91C1C] text-[10px] font-black leading-none">
+                  あと{goalRemaining}
+                </span>
+              )}
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Unified Smart Camera Toggle Button: "コース全体を見る" <-> "マスに戻る" */}
       <div

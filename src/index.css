@@ -95,6 +95,28 @@
   text-wrap: balance;
 }
 
+/* Furigana (ruby) styling for elementary-school readability */
+.ruby-text {
+  line-height: 1.95;
+}
+.ruby-text ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+.ruby-text rt {
+  font-size: 0.56em;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: inherit;
+  opacity: 0.85;
+  transform: translateY(-0.08em);
+  user-select: none;
+}
+.ruby-text rp {
+  display: none;
+}
+
 /* Tactile toy-board surfaces */
 .board-card {
   background-color: var(--color-paper);
@@ -559,6 +581,27 @@
 
 .animate-dice-burst {
   animation: diceBurstSpin 1.1s ease-out forwards;
+}
+
+@keyframes sgRingPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+.animate-sg-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sgRingPulse 1.8s ease-out infinite;
+}
+.animate-sg-ring-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sgRingPulse 1.15s ease-out infinite;
 }
 
 @keyframes floatSparkle {

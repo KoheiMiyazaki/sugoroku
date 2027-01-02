@@ -32,7 +32,8 @@ export type SquareType =
   | 'quiz'
   | 'swap'
   | 'item'
-  | 'master_dice';
+  | 'master_dice'
+  | 'prefecture';
 
 export type ItemId =
   | 'silver_dice'
@@ -165,6 +166,41 @@ export interface BombExplosionAnimState {
   affected: BombExplosionAffected[];
 }
 
+export type JapanRegionId =
+  | 'hokkaido_tohoku'
+  | 'kanto'
+  | 'chubu'
+  | 'kansai'
+  | 'chugoku_shikoku'
+  | 'kyushu_okinawa';
+
+export type JapanQuizGenre = 'food' | 'festival' | 'geography';
+
+export interface JapanPrefectureQuiz {
+  id: string;
+  prefectureCode: number;
+  genre: JapanQuizGenre;
+  question: string;
+  choices: [string, string, string];
+  answerIndex: 0 | 1 | 2;
+  explanation: string;
+}
+
+export interface JapanPrefectureMeta {
+  code: number; // 1..47 JIS code
+  name: string; // e.g. '北海道'
+  shortName: string; // e.g. '北海道', '東京'
+  kana: string; // e.g. 'ほっかいどう'
+  capital: string; // e.g. '札幌'
+  capitalKana: string; // e.g. 'さっぽろ'
+  lat: number;
+  lng: number;
+  region: JapanRegionId;
+  emoji: string;
+  ferryFromPrev?: boolean; // 前都道府県からの区間が海路・フェリー航路か
+  relayFromPrevOverride?: number; // 任意の微調整用
+}
+
 export interface BoardSquare {
   index: number;
   type: SquareType;
@@ -172,10 +208,17 @@ export interface BoardSquare {
   description: string;
   delta?: number;
   emoji: string;
+  prefectureCode?: number;
+  prefectureName?: string;
+  capitalName?: string;
+  region?: JapanRegionId;
+  isJapanStart?: boolean;
+  isJapanGoal?: boolean;
+  isFerry?: boolean;
 }
 
 export interface CourseOption {
-  id: 'short' | 'standard' | 'long' | 'very_long' | 'ultra_long';
+  id: 'short' | 'standard' | 'long' | 'very_long' | 'ultra_long' | 'japan';
   name: string;
   subtitle: string;
   totalSquares: number; // includes start (0) and goal (totalSquares - 1)
@@ -194,6 +237,10 @@ export interface QuizItem {
   answerIndex: number;
   reward: number;
   hint?: string;
+  explanation?: string;
+  genre?: JapanQuizGenre;
+  prefectureName?: string;
+  isJapanQuiz?: boolean;
 }
 
 export interface PlayerConfig {
@@ -216,6 +263,8 @@ export interface PlayerState extends PlayerConfig {
   reverseDiceTurns?: number;
   activeBombs?: ActiveBomb[];
   masterDicePending?: boolean;
+  clearedPrefectures?: number[]; // 日本いっしゅうモードでクリア済みの都道府県コード(1..47)
+  nextTurnBonusSteps?: number; // ご当地クイズ正解時の次回+3マスバフ
 }
 
 export interface GameSettings {
@@ -226,6 +275,7 @@ export interface GameSettings {
   itemRatios: ItemRatios;
   squareRatios: SquareRatios;
   maxWarpTunnels: number;
+  japanRequiredPrefectures?: number; // 日本いっしゅうモードでゴールに必要な都道府県数 (1..47, 初期値30)
 }
 
 export type AppScreen = 'SETUP' | 'PLAYING' | 'RESULT';
@@ -279,6 +329,8 @@ export interface SavedGameState {
   finishCount: number;
   settings: GameSettings;
   lastDiceValue: number | null;
+  japanStartIndex?: number;
+  japanGoalIndex?: number;
   updatedAt: number;
 }
 

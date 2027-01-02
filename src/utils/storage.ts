@@ -89,6 +89,11 @@ export function loadSettings(): GameSettings {
       typeof stored.maxWarpTunnels === 'number' && Number.isFinite(stored.maxWarpTunnels)
         ? Math.max(1, Math.min(10, Math.round(stored.maxWarpTunnels)))
         : GAME_CONFIG.defaultSettings.maxWarpTunnels,
+    japanRequiredPrefectures:
+      typeof stored.japanRequiredPrefectures === 'number' &&
+      Number.isFinite(stored.japanRequiredPrefectures)
+        ? Math.max(1, Math.min(47, Math.round(stored.japanRequiredPrefectures)))
+        : 30,
   };
 }
 
@@ -116,6 +121,13 @@ export function loadActiveGame(): SavedGameState | null {
           : 0,
       activeBombs: Array.isArray(p.activeBombs) ? p.activeBombs : [],
       masterDicePending: Boolean(p.masterDicePending),
+      clearedPrefectures: Array.isArray(p.clearedPrefectures)
+        ? p.clearedPrefectures.filter((n) => typeof n === 'number' && n >= 1 && n <= 47)
+        : [],
+      nextTurnBonusSteps:
+        typeof p.nextTurnBonusSteps === 'number' && Number.isFinite(p.nextTurnBonusSteps)
+          ? Math.max(0, Math.round(p.nextTurnBonusSteps))
+          : 0,
     })),
     settings: {
       ...GAME_CONFIG.defaultSettings,
@@ -137,7 +149,16 @@ export function loadActiveGame(): SavedGameState | null {
         Number.isFinite(saved.settings.maxWarpTunnels)
           ? Math.max(1, Math.min(10, Math.round(saved.settings.maxWarpTunnels)))
           : GAME_CONFIG.defaultSettings.maxWarpTunnels,
+      japanRequiredPrefectures:
+        typeof saved.settings?.japanRequiredPrefectures === 'number' &&
+        Number.isFinite(saved.settings.japanRequiredPrefectures)
+          ? Math.max(1, Math.min(47, Math.round(saved.settings.japanRequiredPrefectures)))
+          : 30,
     },
+    japanStartIndex:
+      typeof saved.japanStartIndex === 'number' ? saved.japanStartIndex : undefined,
+    japanGoalIndex:
+      typeof saved.japanGoalIndex === 'number' ? saved.japanGoalIndex : undefined,
   };
 }
 

@@ -8,6 +8,8 @@ interface ResultScreenProps {
   players: PlayerState[];
   totalSquares: number;
   roundNumber: number;
+  isJapanTour?: boolean;
+  japanRequiredPrefectures?: number;
   onPlayAgain: () => void;
   onBackToSetup: () => void;
 }
@@ -16,6 +18,8 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
   players,
   totalSquares,
   roundNumber,
+  isJapanTour = false,
+  japanRequiredPrefectures = 30,
   onPlayAgain,
   onBackToSetup,
 }) => {
@@ -25,6 +29,9 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
     }
     if (a.finishedRank !== null) return -1;
     if (b.finishedRank !== null) return 1;
+    if (isJapanTour) {
+      return (b.clearedPrefectures?.length ?? 0) - (a.clearedPrefectures?.length ?? 0);
+    }
     return b.position - a.position;
   });
 
@@ -81,7 +88,10 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
             けっかはっぴょう！
           </h1>
           <p className="text-sm sm:text-base font-bold text-[#5C6154]">
-            {players.length}にん · {roundNumber}ラウンド · {totalSquares}マスコース
+            {players.length}にん · {roundNumber}ラウンド ·{' '}
+            {isJapanTour
+              ? `🗾 日本いっしゅう（もくひょう ${japanRequiredPrefectures}都道府県）`
+              : `${totalSquares}マスコース`}
           </p>
         </div>
 
@@ -137,7 +147,11 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                 </div>
                 <p className="text-xs font-extrabold text-[#3F4636] font-num">
                   {p.finishedRank !== null
-                    ? `ゴール！（${p.turnsTaken}ターン）`
+                    ? isJapanTour
+                      ? `ゴール！（${p.turnsTaken}ターン / 🗾${p.clearedPrefectures?.length ?? 0}県）`
+                      : `ゴール！（${p.turnsTaken}ターン）`
+                    : isJapanTour
+                    ? `🗾 ${p.clearedPrefectures?.length ?? 0} / ${japanRequiredPrefectures}都道府県`
                     : `${p.position} / ${totalSquares - 1}マス`}
                 </p>
               </article>
@@ -178,7 +192,11 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                   </div>
                   <span className="font-num text-xs sm:text-sm font-extrabold text-[#5C6154] whitespace-nowrap">
                     {p.finishedRank !== null
-                      ? `ゴール (${p.turnsTaken}回)`
+                      ? isJapanTour
+                        ? `ゴール (🗾${p.clearedPrefectures?.length ?? 0}県)`
+                        : `ゴール (${p.turnsTaken}回)`
+                      : isJapanTour
+                      ? `🗾 ${p.clearedPrefectures?.length ?? 0}/${japanRequiredPrefectures}`
                       : `${p.position}マス`}
                   </span>
                 </div>

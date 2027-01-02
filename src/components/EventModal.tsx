@@ -6,8 +6,11 @@ import {
   getColorById,
   getItemById,
 } from '../data/gameData';
+import { JAPAN_GENRE_META, JAPAN_PREFECTURE_MAP } from '../data/japanTourData';
 import type { ActiveEventModal, PlayerState, QuizDifficulty } from '../types/game';
+import { withInlineKana } from '../utils/furigana';
 import { CharacterAvatar } from './CharacterAvatar';
+import { RubyText } from './RubyText';
 
 interface EventModalProps {
   event: ActiveEventModal;
@@ -67,7 +70,20 @@ export const EventModal: React.FC<EventModalProps> = ({
             </p>
             <h2 className="text-xl font-extrabold text-[#2A2B25] flex items-center gap-1.5">
               <span aria-hidden="true">{event.square.emoji}</span>
-              <span>{event.square.title}</span>
+              <span>
+                {event.square.type === 'prefecture' ? (
+                  <RubyText
+                    text={withInlineKana(
+                      event.square.prefectureName ?? event.square.title,
+                      event.square.prefectureCode !== undefined
+                        ? JAPAN_PREFECTURE_MAP[event.square.prefectureCode]?.kana
+                        : undefined
+                    )}
+                  />
+                ) : (
+                  event.square.title
+                )}
+              </span>
               {activeDiff && (
                 <span
                   className="ml-1 text-xs font-extrabold px-2 py-0.5 rounded-lg border"
@@ -86,8 +102,135 @@ export const EventModal: React.FC<EventModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-6 [@media(max-height:500px)]:p-3.5 space-y-4 sm:space-y-5 [@media(max-height:500px)]:space-y-3 bg-[#FFFDF7] overflow-y-auto nice-scroll flex-1">
-          {/* QUIZ EVENT */}
-          {event.square.type === 'quiz' ? (
+          {/* GOTOUCHI PREFECTURE QUIZ EVENT (Japan Tour) */}
+          {event.square.type === 'prefecture' && event.quiz ? (
+            (() => {
+              const genreMeta = event.quiz.genre
+                ? JAPAN_GENRE_META[event.quiz.genre]
+                : null;
+              const prefMeta =
+                event.square.prefectureCode !== undefined
+                  ? JAPAN_PREFECTURE_MAP[event.square.prefectureCode]
+                  : undefined;
+              const prefLabel = withInlineKana(
+                event.square.prefectureName ?? event.square.title,
+                prefMeta?.kana
+              );
+              const capLabel = event.square.capitalName
+                ? withInlineKana(event.square.capitalName, prefMeta?.capitalKana)
+                : '';
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#E0F2FE] border-2 border-[#38BDF8] text-xs sm:text-sm font-extrabold text-[#0C4A6E]">
+                      <span>🗾</span>
+                      <span>
+                        <RubyText text={prefLabel} />
+                        {capLabel ? (
+                          <>
+                            {'（'}
+                            <RubyText text={capLabel} />
+                            {'）'}
+                          </>
+                        ) : null}
+                      </span>
+                    </span>
+                    {genreMeta && (
+                      <span
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 text-xs font-extrabold"
+                        style={{
+                          backgroundColor: genreMeta.bg,
+                          borderColor: genreMeta.border,
+                          color: genreMeta.text,
+                        }}
+                      >
+                        <span>{genreMeta.emoji}</span>
+                        <RubyText text={genreMeta.label} />
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-base sm:text-lg font-extrabold text-[#2A2B25] leading-relaxed text-center">
+                    <RubyText text={event.quiz.question} />
+                  </p>
+
+                  {!event.quizResult ? (
+                    <div className="space-y-2.5">
+                      {event.quiz.choices.map((choice, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => onAnswerQuiz(idx)}
+                          className="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-[#E0F2FE] border-2 border-[#38BDF8] shadow-[0_3px_0_#0284C7] text-base font-extrabold text-[#0C4A6E] active:translate-y-0.5 transition-all"
+                        >
+                          <RubyText text={choice} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center space-y-4">
+                      <div
+                        className={`relative overflow-hidden rounded-2xl p-4 border-2 animate-modal-pop space-y-2 ${
+                          event.quizResult === 'correct'
+                            ? 'bg-gradient-to-br from-[#DCFCE7] via-[#FEF9C3] to-[#E0F2FE] border-[#22C55E] text-[#14532D] shadow-[0_6px_18px_rgba(34,197,94,0.25)]'
+                            : 'bg-[#FFEDD5] border-[#FB923C] text-[#7C2D12]'
+                        }`}
+                      >
+                        {event.quizResult === 'correct' && (
+                          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                            <span className="absolute left-3 bottom-2 text-lg animate-float-sparkle">✨</span>
+                            <span
+                              className="absolute right-4 bottom-2 text-lg animate-float-sparkle"
+                              style={{ animationDelay: '0.18s' }}
+                            >
+                              ⭐
+                            </span>
+                            <span
+                              className="absolute left-1/4 top-2 text-base animate-float-sparkle"
+                              style={{ animationDelay: '0.32s' }}
+                            >
+                              🎊
+                            </span>
+                          </div>
+                        )}
+                        <p className="relative text-2xl font-extrabold">
+                          {event.quizResult === 'correct'
+                            ? '🎉 だいせいかい！'
+                            : '😊 おしい！'}
+                        </p>
+                        <p className="relative text-sm sm:text-base font-extrabold">
+                          {event.quizResult === 'correct' ? (
+                            'つぎの ターンは ＋3マス すすめるよ！'
+                          ) : (
+                            <>
+                              {'こたえは「'}
+                              <RubyText text={event.quiz.choices[event.quiz.answerIndex]} />
+                              {'」だったよ！'}
+                            </>
+                          )}
+                        </p>
+                        {event.quiz.explanation && (
+                          <p className="relative text-xs sm:text-sm font-bold leading-relaxed bg-white/80 rounded-xl px-3 py-2 border border-black/10 text-[#2A2B25]">
+                            {'💡 '}
+                            <RubyText text={event.quiz.explanation} />
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onConfirmEvent}
+                        className="w-full py-3.5 rounded-2xl toy-btn-primary text-base font-extrabold"
+                      >
+                        {event.quizResult === 'correct'
+                          ? 'やったー！（つぎ ＋3マス）'
+                          : 'つぎへ'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : event.square.type === 'quiz' ? (
             !event.quiz ? (
               /* Step 1: Choose difficulty */
               <div className="space-y-4">

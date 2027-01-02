@@ -42,6 +42,7 @@ export const DEFAULT_ITEM_RATIOS: ItemRatios = {
 };
 
 export const DEFAULT_MAX_WARP_TUNNELS = 5;
+export const DEFAULT_JAPAN_REQUIRED_PREFECTURES = 30;
 
 export const DEFAULT_SQUARE_RATIOS: SquareRatios = {
   quiz: 1,
@@ -286,6 +287,7 @@ export const GAME_CONFIG = {
     itemRatios: { ...DEFAULT_ITEM_RATIOS },
     squareRatios: { ...DEFAULT_SQUARE_RATIOS },
     maxWarpTunnels: DEFAULT_MAX_WARP_TUNNELS,
+    japanRequiredPrefectures: DEFAULT_JAPAN_REQUIRED_PREFECTURES,
   } as GameSettings,
 };
 
@@ -677,6 +679,15 @@ export const COURSE_OPTIONS: CourseOption[] = [
     desktopCols: 12,
     mobileCols: 6,
     emoji: '👑',
+  },
+  {
+    id: 'japan',
+    name: '日本いっしゅう',
+    subtitle: '全国47都道府県',
+    totalSquares: 47,
+    desktopCols: 12,
+    mobileCols: 6,
+    emoji: '🗾',
   },
 ];
 
@@ -1443,6 +1454,13 @@ export const SQUARE_VISUAL_MAP: Record<
     text: '#164E63',
     shortLabel: 'マスター',
   },
+  prefecture: {
+    bg: '#EFF6FF',
+    border: '#2563EB',
+    lip: '#1D4ED8',
+    text: '#1E3A8A',
+    shortLabel: 'とどうふけん',
+  },
 };
 
 export function getCharacterById(id: string): CharacterItem {
@@ -1482,7 +1500,7 @@ export function pickRandomItemId(ratios: ItemRatios = DEFAULT_ITEM_RATIOS): Item
 }
 
 /** 出現比率に基づいてマス種別を抽選 */
-function buildWeightedSquareDeck(
+export function buildWeightedSquareDeck(
   count: number,
   ratios: SquareRatios
 ): ConfigurableSquareType[] {

@@ -293,45 +293,45 @@ export function generateWindingLayout(
   const isPortrait = orientation === 'portrait';
   const width = isPortrait
     ? totalSquares <= 26
-      ? 920
-      : totalSquares <= 40
       ? 1000
+      : totalSquares <= 40
+      ? 1240
       : totalSquares <= 50
-      ? 1060
+      ? 1200
       : totalSquares <= 64
-      ? 1180
-      : 1320
+      ? 1300
+      : 1440
     : totalSquares <= 26
-    ? 1320
+    ? 1720
     : totalSquares <= 40
-    ? 1520
+    ? 1620
     : totalSquares <= 50
-    ? 1760
+    ? 1880
     : totalSquares <= 64
-    ? 2160
-    : 2500;
+    ? 2300
+    : 2880;
   const height = isPortrait
     ? totalSquares <= 26
-      ? 1340
+      ? 1440
       : totalSquares <= 40
-      ? 1580
+      ? 1940
       : totalSquares <= 50
-      ? 1840
+      ? 2060
       : totalSquares <= 64
-      ? 2260
-      : 2600
+      ? 2460
+      : 2820
     : totalSquares <= 26
-    ? 940
+    ? 1220
     : totalSquares <= 40
-    ? 1080
+    ? 1140
     : totalSquares <= 50
-    ? 1240
+    ? 1320
     : totalSquares <= 64
-    ? 1520
-    : 1760;
+    ? 1620
+    : 2040;
 
-  const padX = isPortrait ? 60 : 68;
-  const padY = isPortrait ? 68 : 64;
+  const padX = isPortrait ? 84 : 92;
+  const padY = isPortrait ? 88 : 84;
   const rawWaypoints = getBaseWaypoints(totalSquares, orientation).map((p) => ({
     x: padX + p.x * (width - padX * 2),
     y: padY + p.y * (height - padY * 2),
@@ -339,7 +339,40 @@ export function generateWindingLayout(
 
   const dense = sampleCatmullRom(rawWaypoints, 28);
   const nodes = resampleEquidistant(dense, totalSquares);
-  const roadPathD = buildSvgPath(dense);
+
+  // マス同士が絶対に重ならないよう最低間隔（スタート・ゴール付近は広め）を確保
+  for (let iter = 0; iter < 60; iter++) {
+    let pushed = false;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const isEdgeI = i === 0 || i === nodes.length - 1;
+        const isEdgeJ = j === 0 || j === nodes.length - 1;
+        const minDist = isEdgeI || isEdgeJ ? 136 : 114;
+        const dx = nodes[j].x - nodes[i].x;
+        const dy = nodes[j].y - nodes[i].y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minDist) {
+          pushed = true;
+          const overlap = (minDist - dist) * 0.45;
+          const ux = dist > 0.01 ? dx / dist : 1;
+          const uy = dist > 0.01 ? dy / dist : 0;
+          nodes[i].x -= ux * overlap;
+          nodes[i].y -= uy * overlap;
+          nodes[j].x += ux * overlap;
+          nodes[j].y += uy * overlap;
+        }
+      }
+    }
+    if (!pushed) break;
+  }
+
+  for (let i = 0; i < nodes.length; i++) {
+    nodes[i].x = Math.max(padX * 0.75, Math.min(width - padX * 0.75, nodes[i].x));
+    nodes[i].y = Math.max(padY * 0.75, Math.min(height - padY * 0.75, nodes[i].y));
+  }
+
+  const roadDense = nodes.length >= 2 ? sampleCatmullRom(nodes, 8) : dense;
+  const roadPathD = buildSvgPath(roadDense);
 
   // 道やマスから離れた空きスペースに小さな木・お花・草むらの飾りを配置
   const rand = mulberry32(totalSquares * 977 + (isPortrait ? 409 : 13));

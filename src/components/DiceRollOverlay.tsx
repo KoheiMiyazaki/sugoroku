@@ -16,6 +16,8 @@ interface DiceRollOverlayProps {
   isReverse?: boolean;
   isStar?: boolean;
   isMaster?: boolean;
+  quizBonusSteps?: number;
+  isJapanTour?: boolean;
 }
 
 /**
@@ -33,6 +35,8 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
   isReverse = false,
   isStar = false,
   isMaster = false,
+  quizBonusSteps = 0,
+  isJapanTour = false,
 }) => {
   const color = getColorById(player.colorId);
   const char = getCharacterById(player.characterId);
@@ -67,13 +71,20 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
   if (!visible) return null;
 
   const starBonus = isStar ? 10 : 0;
-  const totalSteps = targetValue * multiplier + starBonus;
+  const quizBonus = quizBonusSteps > 0 ? quizBonusSteps : 0;
+  const totalSteps = targetValue * multiplier + starBonus + quizBonus;
   const isExactGoal =
-    !isReverse && goalIndex !== undefined && player.position + totalSteps === goalIndex;
+    !isJapanTour &&
+    !isReverse &&
+    goalIndex !== undefined &&
+    player.position + totalSteps === goalIndex;
   const overshoot =
-    !isReverse && goalIndex !== undefined ? player.position + totalSteps - goalIndex : 0;
-  const willBounce = !isReverse && goalIndex !== undefined && overshoot > 0;
-  const isHighRoll = !isReverse && (targetValue >= 5 || multiplier > 1 || isStar || isMaster);
+    !isJapanTour && !isReverse && goalIndex !== undefined
+      ? player.position + totalSteps - goalIndex
+      : 0;
+  const willBounce = !isJapanTour && !isReverse && goalIndex !== undefined && overshoot > 0;
+  const isHighRoll =
+    !isReverse && (targetValue >= 5 || multiplier > 1 || isStar || isMaster || quizBonus > 0);
 
   return (
     <div
@@ -143,6 +154,11 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
                 {multiplier === 3 ? '🥇 3ばいサイコロ！' : '🥈 2ばいサイコロ！'}
               </span>
             )}
+            {quizBonus > 0 && (
+              <span className="px-3 py-0.5 rounded-full text-xs sm:text-sm font-extrabold border-2 shadow-sm animate-modal-pop bg-emerald-100 border-emerald-500 text-emerald-900">
+                🎁 クイズせいかいボーナス！（＋{quizBonus}マス）
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2.5">
             <div
@@ -198,11 +214,12 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
                 >
                   {targetValue}
                 </span>
-                {multiplier > 1 || isStar ? (
+                {multiplier > 1 || isStar || quizBonus > 0 ? (
                   <>
                     <span className="font-num text-lg sm:text-xl text-amber-700 mx-1">
                       {multiplier > 1 ? `× ${multiplier}` : ''}
-                      {isStar ? ' ＋ 10' : ''} ＝ {totalSteps}
+                      {isStar ? ' ＋ 10' : ''}
+                      {quizBonus > 0 ? ` ＋ ${quizBonus}` : ''} ＝ {totalSteps}
                     </span>
                     <span className="text-base sm:text-lg">
                       {isReverse ? 'マス もどる！' : 'マス！'}
@@ -216,7 +233,7 @@ export const DiceRollOverlay: React.FC<DiceRollOverlayProps> = ({
               </p>
               {isReverse ? (
                 <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300 animate-modal-pop">
-                  ⏪ {Math.min(player.position, totalSteps)}マス うしろへ！
+                  ⏪ {isJapanTour ? totalSteps : Math.min(player.position, totalSteps)}マス うしろへ！
                 </span>
               ) : isExactGoal ? (
                 <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300 animate-modal-pop">

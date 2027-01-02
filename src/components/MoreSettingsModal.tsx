@@ -2,6 +2,7 @@ import React from 'react';
 import { Minus, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import {
   DEFAULT_ITEM_RATIOS,
+  DEFAULT_JAPAN_REQUIRED_PREFECTURES,
   DEFAULT_MAX_WARP_TUNNELS,
   DEFAULT_SQUARE_RATIOS,
   ITEM_LIST,
@@ -20,6 +21,8 @@ const MIN_RATIO = 0;
 const MAX_RATIO = 10;
 const MIN_WARP_TUNNELS = 1;
 const MAX_WARP_TUNNELS = 10;
+const MIN_JAPAN_PREFS = 1;
+const MAX_JAPAN_PREFS = 47;
 
 export const MoreSettingsModal: React.FC<MoreSettingsModalProps> = ({
   settings,
@@ -67,12 +70,21 @@ export const MoreSettingsModal: React.FC<MoreSettingsModalProps> = ({
     onUpdateSettings({ maxWarpTunnels: next });
   };
 
+  const handleChangeJapanRequiredPrefectures = (delta: number) => {
+    const current =
+      settings.japanRequiredPrefectures ?? DEFAULT_JAPAN_REQUIRED_PREFECTURES;
+    const next = Math.max(MIN_JAPAN_PREFS, Math.min(MAX_JAPAN_PREFS, current + delta));
+    if (next === current) return;
+    onUpdateSettings({ japanRequiredPrefectures: next });
+  };
+
   const handleResetRecommended = () => {
     onUpdateSettings({
       exactGoal: false,
       itemRatios: { ...DEFAULT_ITEM_RATIOS },
       squareRatios: { ...DEFAULT_SQUARE_RATIOS },
       maxWarpTunnels: DEFAULT_MAX_WARP_TUNNELS,
+      japanRequiredPrefectures: DEFAULT_JAPAN_REQUIRED_PREFECTURES,
     });
   };
 
@@ -191,6 +203,60 @@ export const MoreSettingsModal: React.FC<MoreSettingsModalProps> = ({
                   className="w-9 h-9 rounded-xl bg-white border-2 border-[#7C3AED]/40 flex items-center justify-center hover:bg-purple-50 active:scale-95 disabled:opacity-35"
                 >
                   <Plus className="w-4 h-4 text-[#4C1D95]" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 0.5: Japan Tour Required Prefectures */}
+          <section className="space-y-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-base font-extrabold text-[#2A2B25]">
+                🗾 日本いっしゅう：ゴールに必要な都道府県数
+              </h3>
+              <span className="text-xs font-bold text-[#5C6154]">
+                1〜47都道府県（おすすめ：{DEFAULT_JAPAN_REQUIRED_PREFECTURES}）
+              </span>
+            </div>
+
+            <div className="rounded-2xl p-3.5 border-2 border-[#0284C7] bg-[#E0F2FE] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-[#0C4A6E] leading-tight">
+                  クリアする 都道府県の かず
+                </p>
+                <p className="text-[11px] font-bold text-[#0369A1] leading-tight mt-0.5">
+                  とまる・とおるだけで クリアに なるよ！
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleChangeJapanRequiredPrefectures(-1)}
+                  disabled={
+                    (settings.japanRequiredPrefectures ??
+                      DEFAULT_JAPAN_REQUIRED_PREFECTURES) <= MIN_JAPAN_PREFS
+                  }
+                  aria-label="ゴールに必要な都道府県数をへらす"
+                  className="w-9 h-9 rounded-xl bg-white border-2 border-[#0284C7]/40 flex items-center justify-center hover:bg-sky-50 active:scale-95 disabled:opacity-35"
+                >
+                  <Minus className="w-4 h-4 text-[#0C4A6E]" />
+                </button>
+                <span className="font-num min-w-[4.2rem] text-center text-lg font-extrabold text-[#0C4A6E]">
+                  {settings.japanRequiredPrefectures ??
+                    DEFAULT_JAPAN_REQUIRED_PREFECTURES}
+                  <span className="text-xs font-bold ml-0.5">/47</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleChangeJapanRequiredPrefectures(1)}
+                  disabled={
+                    (settings.japanRequiredPrefectures ??
+                      DEFAULT_JAPAN_REQUIRED_PREFECTURES) >= MAX_JAPAN_PREFS
+                  }
+                  aria-label="ゴールに必要な都道府県数をふやす"
+                  className="w-9 h-9 rounded-xl bg-white border-2 border-[#0284C7]/40 flex items-center justify-center hover:bg-sky-50 active:scale-95 disabled:opacity-35"
+                >
+                  <Plus className="w-4 h-4 text-[#0C4A6E]" />
                 </button>
               </div>
             </div>
