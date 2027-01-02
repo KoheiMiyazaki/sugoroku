@@ -975,7 +975,14 @@ export default function App() {
         if (rocket) {
           const nextTurnsLeft = rocket.turnsLeft - 1;
           if (nextTurnsLeft <= 0) {
-            const wouldMoveBackward = rocket.targetIndex < incomingPlayer.position;
+            const wouldMoveBackward = isJapanTour
+              ? circularForwardDistance(
+                  incomingPlayer.position,
+                  rocket.targetIndex,
+                  board.length
+                ) >
+                board.length / 2
+              : rocket.targetIndex < incomingPlayer.position;
             const hasCharm = incomingPlayer.items.includes('charm');
 
             if (wouldMoveBackward && hasCharm) {
@@ -1016,8 +1023,16 @@ export default function App() {
             }
 
             // Rocket lands straight down at targetIndex — NEVER on goal!
-            const maxRocketSafe = Math.max(0, goalIndex - 1);
-            const clampedTarget = Math.max(0, Math.min(maxRocketSafe, rocket.targetIndex));
+            const totalSquares = board.length;
+            const clampedTarget = isJapanTour
+              ? (() => {
+                  const wrapped =
+                    ((rocket.targetIndex % totalSquares) + totalSquares) % totalSquares;
+                  return wrapped === goalIndex
+                    ? ((wrapped - 1) % totalSquares + totalSquares) % totalSquares
+                    : wrapped;
+                })()
+              : Math.max(0, Math.min(Math.max(0, goalIndex - 1), rocket.targetIndex));
             const landedPlayers = workingPlayers.map((p, i) =>
               i === idx
                 ? { ...p, position: clampedTarget, activeRocket: null }
@@ -1048,7 +1063,7 @@ export default function App() {
             }, 810);
 
             schedule(() => {
-              if (clampedTarget >= goalIndex) {
+              if (!isJapanTour && clampedTarget >= goalIndex) {
                 const nextRank =
                   landedPlayers.filter((pl) => pl.finishedRank !== null).length + 1;
                 const rankedPlayer: PlayerState = {
@@ -2914,11 +2929,21 @@ export default function App() {
       const boost = 10 + Math.floor(Math.random() * 6); // 10〜15マス
       let targetIndex: number;
       if (isJapanTour) {
-        const rawCircular = (launchIndex + boost) % board.length;
-        targetIndex =
-          rawCircular === goalIndex
-            ? ((rawCircular - 1) % board.length + board.length) % board.length
-            : rawCircular;
+        const totalSquares = board.length;
+        const clearedCount = currentPlayer.clearedPrefectures?.length ?? 0;
+        const distToGoal = circularForwardDistance(launchIndex, goalIndex, totalSquares);
+        const isGoalEligible = clearedCount >= japanRequiredPrefectures;
+        if (isGoalEligible && distToGoal > 0 && boost >= distToGoal) {
+          // 通常コースと同じく、ゴールに届く場合は1〜3マス手前に着陸
+          const back = 1 + Math.floor(Math.random() * 3);
+          targetIndex = ((goalIndex - back) % totalSquares + totalSquares) % totalSquares;
+        } else {
+          const rawCircular = (launchIndex + boost) % totalSquares;
+          targetIndex =
+            rawCircular === goalIndex
+              ? ((rawCircular - 1) % totalSquares + totalSquares) % totalSquares
+              : rawCircular;
+        }
       } else {
         const rawTarget = launchIndex + boost;
         const maxRocketSafe = Math.max(0, goalIndex - 1);

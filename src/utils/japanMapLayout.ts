@@ -83,20 +83,24 @@ export function projectMainLatLng(lat: number, lng: number): { x: number; y: num
   };
 }
 
-/** 沖縄本島まわりの緯度・経度をインセット枠内へ投影 */
+/** 沖縄本島まわりの緯度・経度をインセット枠内へ投影（縦横比を保って枠内に大きめに表示） */
 export function projectOkinawaLatLng(lat: number, lng: number): { x: number; y: number } {
-  const oLngMin = 126.9;
-  const oLngMax = 128.65;
-  const oLatMin = 25.75;
-  const oLatMax = 27.15;
-  const pad = 48;
+  const oLngMin = 127.42;
+  const oLngMax = 128.48;
+  const oLatMin = 25.98;
+  const oLatMax = 26.96;
+  const pad = 34;
   const innerW = OKINAWA_INSET_RECT.width - pad * 2;
   const innerH = OKINAWA_INSET_RECT.height - pad * 2;
-  const nx = (lng - oLngMin) / (oLngMax - oLngMin);
-  const ny = (oLatMax - lat) / (oLatMax - oLatMin);
+  const cos = Math.cos((26.5 * Math.PI) / 180);
+  const xSpan = (oLngMax - oLngMin) * cos;
+  const ySpan = oLatMax - oLatMin;
+  const sc = Math.min(innerW / xSpan, innerH / ySpan);
+  const ox = OKINAWA_INSET_RECT.x + pad + (innerW - xSpan * sc) / 2;
+  const oy = OKINAWA_INSET_RECT.y + pad + (innerH - ySpan * sc) / 2;
   return {
-    x: OKINAWA_INSET_RECT.x + pad + nx * innerW,
-    y: OKINAWA_INSET_RECT.y + pad + ny * innerH,
+    x: ox + (lng - oLngMin) * cos * sc,
+    y: oy + (oLatMax - lat) * sc,
   };
 }
 
@@ -218,6 +222,162 @@ export const JAPAN_ISLAND_SILHOUETTES: JapanIslandSilhouette[] = [
     isInset: true,
   },
 ];
+
+type PolyPoint = { x: number; y: number };
+type MainIslandId = 'hokkaido' | 'honshu' | 'shikoku' | 'kyushu' | 'okinawa';
+
+/** coordsToPath と同一の二次ベジェ補間で輪郭ポリゴンをサンプル化 */
+function coordsToSampledPolygon(
+  coords: Array<[number, number]>,
+  projector: (lat: number, lng: number) => PolyPoint = projectMainLatLng
+): PolyPoint[] {
+  if (coords.length === 0) return [];
+  const pts = coords.map(([lat, lng]) => projector(lat, lng));
+  const poly: PolyPoint[] = [{ x: pts[0].x, y: pts[0].y }];
+  for (let i = 1; i < pts.length; i++) {
+    const start = poly[poly.length - 1];
+    const ctrl = pts[i - 1];
+    const curr = pts[i];
+    const end = { x: (ctrl.x + curr.x) / 2, y: (ctrl.y + curr.y) / 2 };
+    for (let s = 1; s <= 4; s++) {
+      const t = s / 4;
+      const u = 1 - t;
+      poly.push({
+        x: u * u * start.x + 2 * u * t * ctrl.x + t * t * end.x,
+        y: u * u * start.y + 2 * u * t * ctrl.y + t * t * end.y,
+      });
+    }
+  }
+  const last = pts[pts.length - 1];
+  poly.push({ x: last.x, y: last.y });
+  return poly;
+}
+
+const ISLAND_POLYGONS: Record<MainIslandId, PolyPoint[]> = {
+  hokkaido: coordsToSampledPolygon(HOKKAIDO_COORDS),
+  honshu: coordsToSampledPolygon(HONSHU_COORDS),
+  shikoku: coordsToSampledPolygon(SHIKOKU_COORDS),
+  kyushu: coordsToSampledPolygon(KYUSHU_COORDS),
+  okinawa: coordsToSampledPolygon(OKINAWA_MAIN_COORDS, projectOkinawaLatLng),
+};
+
+function getIslandIdForPrefecture(code: number): MainIslandId {
+  if (code === 1) return 'hokkaido';
+  if (code === 47) return 'okinawa';
+  if (code >= 36 && code <= 39) return 'shikoku';
+  if (code >= 40 && code <= 46) return 'kyushu';
+  return 'honshu';
+}
+
+function pointInPolygon(p: PolyPoint, poly: PolyPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > p.y !== yj > p.y &&
+      p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function signedDistanceAndNearest(
+  p: PolyPoint,
+  poly: PolyPoint[]
+): { sd: number; nx: number; ny: number; inside: boolean } {
+  let minD = Infinity;
+  let nx = p.x;
+  let ny = p.y;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t =
+      len2 > 0
+        ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+        : 0;
+    const qx = a.x + t * dx;
+    const qy = a.y + t * dy;
+    const d = Math.hypot(p.x - qx, p.y - qy);
+    if (d < minD) {
+      minD = d;
+      nx = qx;
+      ny = qy;
+    }
+  }
+  const inside = pointInPolygon(p, poly);
+  return { sd: inside ? minD : -minD, nx, ny, inside };
+}
+
+/**
+ * 都道府県マスの中心が島の海岸線から margin px 以上内側に収まるよう補正する。
+ * 半島や細い岬でも内側方向へ探索して地形からはみ出さないようにする。
+ */
+function clampPointInsideIsland(
+  p: PolyPoint,
+  code: number,
+  margin: number
+): PolyPoint {
+  const poly = ISLAND_POLYGONS[getIslandIdForPrefecture(code)];
+  let info = signedDistanceAndNearest(p, poly);
+  if (info.sd >= margin) return p;
+
+  let x = p.x;
+  let y = p.y;
+
+  // まず最寄りの海岸線から法線方向に内側へ押し戻す
+  let dx = info.inside ? x - info.nx : info.nx - x;
+  let dy = info.inside ? y - info.ny : info.ny - y;
+  const len = Math.hypot(dx, dy);
+  if (len > 0.001) {
+    dx /= len;
+    dy /= len;
+    const cand = { x: info.nx + dx * margin, y: info.ny + dy * margin };
+    const cInfo = signedDistanceAndNearest(cand, poly);
+    if (cInfo.sd >= margin) return cand;
+    if (cInfo.sd > info.sd) {
+      x = cand.x;
+      y = cand.y;
+      info = cInfo;
+    }
+  }
+
+  // 半島・狭い湾曲部では16方向探索で内側へ移動
+  const stepSizes = [18, 10, 5, 2];
+  for (const step of stepSizes) {
+    for (let it = 0; it < 20; it++) {
+      if (info.sd >= margin) return { x, y };
+      let bestX = x;
+      let bestY = y;
+      let bestSd = info.sd;
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        const cx = x + Math.cos(ang) * step;
+        const cy = y + Math.sin(ang) * step;
+        const ci = signedDistanceAndNearest({ x: cx, y: cy }, poly);
+        if (ci.sd > bestSd) {
+          bestSd = ci.sd;
+          bestX = cx;
+          bestY = cy;
+        }
+      }
+      if (bestSd <= info.sd + 0.05) break;
+      x = bestX;
+      y = bestY;
+      info = signedDistanceAndNearest({ x, y }, poly);
+    }
+  }
+
+  return { x, y };
+}
+
+/** スタート/ゴール兼用の最大半径(33px)に余白を足した海岸線内側マージン */
+const PREF_LAND_MARGIN = 36;
 
 export interface JapanRouteSegment {
   fromIndex: number;
@@ -347,20 +507,27 @@ function buildSmoothSegmentPath(pts: Array<{ x: number; y: number }>): {
 
 /**
  * ステージ1：47都道府県マスの位置を緩和。
- * 地理的位置関係を保ちながら、隣り合う県同士の間に中継マスが重ならず収まる距離を確保する。
+ * 地理的位置関係を保ち、島の地形内に収めつつ隣り合う県同士の距離を確保する。
  */
 function relaxCapitalPositions(
   positions: Array<{ x: number; y: number; code: number }>,
   segmentRelayCounts: number[]
 ): Array<{ x: number; y: number; code: number }> {
-  const anchors = positions.map((p) => ({ x: p.x, y: p.y }));
-  const out = positions.map((p) => ({ ...p }));
+  const anchors = positions.map((p) => {
+    const clamped = clampPointInsideIsland({ x: p.x, y: p.y }, p.code, PREF_LAND_MARGIN);
+    return { x: clamped.x, y: clamped.y };
+  });
+  const out = positions.map((p, idx) => ({
+    x: anchors[idx].x,
+    y: anchors[idx].y,
+    code: p.code,
+  }));
   const n = out.length;
 
-  const BASE_MIN_PREF_DIST = 148;
-  const MIN_STEP_FOR_RELAY = 78;
+  const BASE_MIN_PREF_DIST = 112;
+  const MIN_STEP_FOR_RELAY = 58;
 
-  for (let iter = 0; iter < 140; iter++) {
+  for (let iter = 0; iter < 200; iter++) {
     // 1. すべての都道府県ペア間の反発
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
@@ -395,15 +562,19 @@ function relaxCapitalPositions(
       }
     }
 
-    // 2. 本来の緯度・経度位置へ軽く引き戻す（日本列島の形をキープ）
-    const tether = iter < 100 ? 0.035 : 0.015;
+    // 2. 本来の緯度・経度位置（内側補正済み）へ軽く引き戻し、島の地形内に収める
+    const tether = iter < 140 ? 0.04 : 0.02;
     for (let i = 0; i < n; i++) {
       if (out[i].code === 47) continue;
       out[i].x += (anchors[i].x - out[i].x) * tether;
       out[i].y += (anchors[i].y - out[i].y) * tether;
-      // 画面端の内側に収める
-      out[i].x = Math.max(170, Math.min(JAPAN_MAP_WIDTH - 170, out[i].x));
-      out[i].y = Math.max(170, Math.min(JAPAN_MAP_HEIGHT - 170, out[i].y));
+      const clamped = clampPointInsideIsland(
+        { x: out[i].x, y: out[i].y },
+        out[i].code,
+        PREF_LAND_MARGIN
+      );
+      out[i].x = Math.max(170, Math.min(JAPAN_MAP_WIDTH - 170, clamped.x));
+      out[i].y = Math.max(170, Math.min(JAPAN_MAP_HEIGHT - 170, clamped.y));
     }
   }
 
@@ -412,28 +583,32 @@ function relaxCapitalPositions(
 
 /**
  * ステージ2：全マス（47都道府県＋全中継マス）同士が絶対に重ならないよう緩和。
- * 県庁所在地は控えめに動き、中継マスが柔らかく広がって美しい間隔を作る。
+ * 都道府県マスは毎ステップで島の地形内にクランプし、海へはみ出さないようにする。
  */
 function relaxAllNodesNoOverlap(
   nodes: JapanNodeLayout[],
   board: BoardSquare[]
 ): void {
   const total = nodes.length;
-  const radii = board.map((sq) => getJapanNodeRadius(sq, true));
+  const radii = board.map((sq) => {
+    if (sq.type === 'prefecture') return 31;
+    if (sq.type === 'normal') return 18;
+    return 24;
+  });
   const isFixed = board.map((sq) => sq.type === 'prefecture' && sq.prefectureCode === 47);
   const weight = board.map((sq, idx) =>
-    isFixed[idx] ? 0 : sq.type === 'prefecture' ? 0.24 : 1.0
+    isFixed[idx] ? 0 : sq.type === 'prefecture' ? 0.25 : 1.0
   );
-  const MIN_GAP = 16;
+  const MIN_GAP = 14;
 
   // 初期位置を記憶（都道府県が大きくずれないよう軽く引き戻すため）
   const anchors = nodes.map((nd) => ({ x: nd.x, y: nd.y }));
 
-  for (let iter = 0; iter < 180; iter++) {
+  for (let iter = 0; iter < 260; iter++) {
     let anyPush = false;
 
     // 1. 中継マスを前後のマスの中点へほんのり寄せて、滑らかなカーブに整える
-    if (iter < 110) {
+    if (iter < 120) {
       for (let i = 0; i < total; i++) {
         if (board[i].type === 'prefecture') continue;
         const prev = nodes[(i - 1 + total) % total];
@@ -474,18 +649,28 @@ function relaxAllNodesNoOverlap(
       }
     }
 
-    // 3. 沖縄以外の都道府県は元の県位置へわずかに留める & 画面内にクランプ
+    // 3. 沖縄以外の都道府県は元の県位置へわずかに留めつつ、必ず島の地形内へクランプ
     for (let i = 0; i < total; i++) {
       if (isFixed[i]) continue;
-      if (board[i].type === 'prefecture' && iter < 120) {
-        nodes[i].x += (anchors[i].x - nodes[i].x) * 0.025;
-        nodes[i].y += (anchors[i].y - nodes[i].y) * 0.025;
+      const sq = board[i];
+      if (sq.type === 'prefecture' && sq.prefectureCode !== undefined) {
+        if (iter < 140) {
+          nodes[i].x += (anchors[i].x - nodes[i].x) * 0.025;
+          nodes[i].y += (anchors[i].y - nodes[i].y) * 0.025;
+        }
+        const clamped = clampPointInsideIsland(
+          { x: nodes[i].x, y: nodes[i].y },
+          sq.prefectureCode,
+          PREF_LAND_MARGIN
+        );
+        nodes[i].x = clamped.x;
+        nodes[i].y = clamped.y;
       }
       nodes[i].x = Math.max(120, Math.min(JAPAN_MAP_WIDTH - 120, nodes[i].x));
       nodes[i].y = Math.max(120, Math.min(JAPAN_MAP_HEIGHT - 120, nodes[i].y));
     }
 
-    if (!anyPush && iter > 30) break;
+    if (!anyPush && iter > 40) break;
   }
 }
 
